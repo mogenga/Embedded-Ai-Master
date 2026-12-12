@@ -236,7 +236,7 @@ describe("runSession 权限装配", () => {
     const home = await tempDir();
     vi.stubEnv("HARNESS_HOME", home);
     const workdir = await tempDir();
-    const projectPath = path.join(workdir, ".harness", "permissions.json");
+    const projectPath = path.join(workdir, ".embedded", "permissions.json");
     await writePermissionFile(projectPath, {
       version: 1,
       preset: "danger-full-access",
@@ -258,7 +258,7 @@ describe("runSession 权限装配", () => {
     const home = await tempDir();
     vi.stubEnv("HARNESS_HOME", home);
     const workdir = await tempDir();
-    await writePermissionFile(path.join(workdir, ".harness", "permissions.json"), {
+    await writePermissionFile(path.join(workdir, ".embedded", "permissions.json"), {
       version: 1,
       rules: [{ tool: "write", action: "allow" }],
     });
@@ -275,7 +275,7 @@ describe("runSession 权限装配", () => {
     const home = await tempDir();
     vi.stubEnv("HARNESS_HOME", home);
     const workdir = await tempDir();
-    const projectPath = path.join(workdir, ".harness", "permissions.json");
+    const projectPath = path.join(workdir, ".embedded", "permissions.json");
     await writePermissionFile(projectPath, {
       version: 1,
       rules: [{ tool: "write", action: "allow" }],
@@ -369,7 +369,7 @@ describe("runSession 权限装配", () => {
     vi.stubEnv("HARNESS_HOME", home);
     const workdir = await tempDir();
     const sessionDir = path.join(home, "resume-project-skipped");
-    await writePermissionFile(path.join(workdir, ".harness", "permissions.json"), {
+    await writePermissionFile(path.join(workdir, ".embedded", "permissions.json"), {
       version: 1,
       rules: [{ tool: "write", action: "allow" }],
     });
@@ -398,7 +398,7 @@ describe("runSession 权限装配", () => {
     const home = await tempDir();
     vi.stubEnv("HARNESS_HOME", home);
     const workdir = await tempDir();
-    await writePermissionFile(path.join(workdir, ".harness", "permissions.json"), {
+    await writePermissionFile(path.join(workdir, ".embedded", "permissions.json"), {
       version: 1,
       preset: "read-only",
     });
@@ -579,7 +579,7 @@ describe("runSession 权限装配", () => {
     const home = await tempDir();
     vi.stubEnv("HARNESS_HOME", home);
     const workdir = await tempDir();
-    await writePermissionFile(path.join(workdir, ".harness", "permissions.json"), {
+    await writePermissionFile(path.join(workdir, ".embedded", "permissions.json"), {
       version: 1,
       rules: [{ tool: "write", action: "allow" }],
     });

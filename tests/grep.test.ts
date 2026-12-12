@@ -486,6 +486,8 @@ describe("grep 执行", () => {
     for (const dir of [
       ".git",
       "node_modules",
+      ".embedded",
+      // 改名前的项目配置目录：别人的仓库里可能还留着，扫描它只是白占预算。
       ".harness",
       "dist",
       "coverage",

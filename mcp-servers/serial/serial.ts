@@ -95,12 +95,12 @@ export interface RingMirror {
   }>;
 }
 
-export function ringMirrorPath(home = process.env.HARNESS_HOME?.trim() || path.join(os.homedir(), ".harness")) {
+export function ringMirrorPath(home = process.env.HARNESS_HOME?.trim() || path.join(os.homedir(), ".embedded")) {
   return path.join(home, "serial", "ring.json");
 }
 
 /** Where write requests for the panel's session are dropped. Mirrors the host. */
-export function serialMailboxDir(home = process.env.HARNESS_HOME?.trim() || path.join(os.homedir(), ".harness")) {
+export function serialMailboxDir(home = process.env.HARNESS_HOME?.trim() || path.join(os.homedir(), ".embedded")) {
   return path.join(home, "serial", "requests");
 }
 

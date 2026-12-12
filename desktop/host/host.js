@@ -124,7 +124,7 @@ try {
       // newline is not part of the line" has one definition.
       decodeEventLine,
     },
-    { resolveHarnessHome },
+    { resolveHarnessHome, legacyHarnessHome },
     // `supportsReasoning` / `isReasoningEffort` are the kernel's own rules for
     // the reasoning parameter; the host reads them rather than keeping a second
     // copy that could drift from what the request actually sends. The four tier
@@ -219,6 +219,7 @@ try {
     assertGenerationsContiguous,
     decodeEventLine,
     resolveHarnessHome,
+    legacyHarnessHome,
     loadProviders,
     resolveModelRef,
     readSessionHeader,
@@ -2266,7 +2267,7 @@ function skillStore() {
  * An empty `cwd` is "no workspace open" and is omitted rather than sent as
  * `""`: a defined workdir means "also read project skills underneath it", and
  * the empty string would resolve against the host process's own directory —
- * making an unrelated folder's `.harness/skills` count as this workspace's.
+ * making an unrelated folder's `.embedded/skills` count as this workspace's.
  *
  * `agentsHome` is skill-CLI's root (`~/.agents` by default). It is passed
  * explicitly rather than left to the store's default so that `AGENTS_HOME`
@@ -3389,7 +3390,7 @@ async function readCorpusConfig(modules) {
  * **Development and packaged differ in exactly one input.** A checkout holds no
  * `resources/corpus/`, so `resourcesRoot` stays `undefined` and the kernel
  * answers `no_bundled_corpus`. That is deliberate, and separate from
- * `corpusBundledPath`: a developer's `~/.harness/kb` must not be filled with a
+ * `corpusBundledPath`: a developer's `~/.embedded/kb` must not be filled with a
  * shipped corpus that then looks like an OTA result. (The shipped `corpus.json`
  * *is* used in a checkout — it says where to fetch, not what the corpus is.)
  *
@@ -3404,7 +3405,36 @@ async function readCorpusConfig(modules) {
  * behind the queue would let a status read answer `unavailable` for a corpus
  * that is about to exist.
  */
+/**
+ * Tell an upgrading user that the config directory was renamed.
+ *
+ * 2026-12-12: `~/.harness` → `~/.embedded`. Nothing is migrated automatically
+ * on purpose — the old directory may hold another product's sessions and keys
+ * — so the app starts with an empty configuration and must say so, once, with
+ * both paths in the message. Silent emptiness would read as data loss.
+ *
+ * Runs after `ready` and only when `HARNESS_HOME` was not set explicitly (an
+ * override means the user owns the location and is not affected).
+ */
+function announceLegacyHarnessHome() {
+  if (process.env.HARNESS_HOME?.trim()) return;
+  try {
+    if (!existsSync(legacyHarnessHome()) || existsSync(harnessHome)) return;
+    send({
+      type: "notice",
+      level: "warn",
+      text:
+        `配置目录已改为 ${harnessHome}（原 ${legacyHarnessHome()}）。旧目录未自动迁移，` +
+        "会话、模型服务与权限配置需要重新设置；旧文件仍完整保留在原处。",
+    });
+  } catch {
+    // A notice about the directory must not fail because the directory could
+    // not be stat'ed; the next launch tries again.
+  }
+}
+
 async function seedFirstRun() {
+  announceLegacyHarnessHome();
   const modules = await seedModule();
   if (modules === undefined) return;
 

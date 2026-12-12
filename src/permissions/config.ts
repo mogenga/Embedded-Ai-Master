@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { PermissionConfigError } from "./errors.js";
+import { PROJECT_CONFIG_DIRNAME } from "../config/harness-home.js";
 import type {
   PermissionConfig,
   PermissionPreset,
@@ -214,7 +215,7 @@ function readConfigFile(filePath: string): PermissionConfig | undefined {
 
 export function loadPermissionConfig(opts: LoadPermissionOptions): LoadedPermissionConfig {
   const userConfigPath = opts.userConfigPath ?? path.join(opts.home, "permissions.json");
-  const projectConfigPath = opts.projectConfigPath ?? path.join(opts.workdir, ".harness", "permissions.json");
+  const projectConfigPath = opts.projectConfigPath ?? path.join(opts.workdir, PROJECT_CONFIG_DIRNAME, "permissions.json");
 
   const user = readConfigFile(userConfigPath);
 

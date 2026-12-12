@@ -2133,7 +2133,7 @@ describe("runSession MCP 装配", () => {
     vi.stubEnv("HARNESS_HOME", home);
     const workdir = await tempDir();
     const pidFile = path.join(workdir, "mcp.pid");
-    await writeMcpConfig(path.join(workdir, ".harness"), {
+    await writeMcpConfig(path.join(workdir, ".embedded"), {
       echo: mcpEchoServer({ env: { PID_FILE: pidFile } }),
     });
     const sessionDir = path.join(home, "mcp-project-skipped");
@@ -2165,7 +2165,7 @@ describe("runSession MCP 装配", () => {
     vi.stubEnv("HARNESS_HOME", home);
     const workdir = await tempDir();
     const pidFile = path.join(workdir, "mcp.pid");
-    await writeMcpConfig(path.join(workdir, ".harness"), {
+    await writeMcpConfig(path.join(workdir, ".embedded"), {
       echo: mcpEchoServer({ env: { PID_FILE: pidFile } }),
     });
     const sessionDir = path.join(home, "mcp-project-trusted");

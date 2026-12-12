@@ -35,7 +35,7 @@
 
 | 不做 | 理由 |
 |---|---|
-| 进程内 JS 钩子（`.harness/hooks.mjs`） | 用户选的是外部命令。模块钩子把任意代码直接载入宿主进程，加载失败语义与热更新都要另定 |
+| 进程内 JS 钩子（`.embedded/hooks.mjs`） | 用户选的是外部命令。模块钩子把任意代码直接载入宿主进程，加载失败语义与热更新都要另定 |
 | 钩子放行被权限层拒绝的调用 | 结构上不给这个位置（见上） |
 | 钩子改写入参 | `PreToolUse` 的 `updatedInput` 会让「模型说要写 A」变成「实际写了 B」，审批摘要对不上；本版只做阻断 |
 | 钩子替换结果正文 | 替换会让日志主张工具返回了它没返回的东西（R3）；只做追加并降级 `evidence` |
@@ -44,8 +44,8 @@
 
 ## 配置文件
 
-用户级 `$HARNESS_HOME/hooks.json`（默认 `~/.harness/hooks.json`）。
-项目级 `<workdir>/.harness/hooks.json`。
+用户级 `$HARNESS_HOME/hooks.json`（默认 `~/.embedded/hooks.json`）。
+项目级 `<workdir>/.embedded/hooks.json`。
 
 ```jsonc
 {
@@ -92,7 +92,7 @@
 ### 项目级配置的信任规则
 
 与 `mcp.json` / `permissions.json` 同一道门：只有 `trustProjectConfig: true`
-**或**显式给出 `projectConfigPath` 时，才读 `<workdir>/.harness/hooks.json`。
+**或**显式给出 `projectConfigPath` 时，才读 `<workdir>/.embedded/hooks.json`。
 
 未信任而文件存在时，内核发一条 `status: hooks_project_config_skipped`（载荷是被跳过
 的绝对路径），协议层把它画成一条 warn：「未信任该工作区」。这不是错误——文件可能完全
@@ -284,8 +284,8 @@ post 钩子的 stdout 被追加到正文末尾：
 ```
 preToolUse   shell     node deny-rm.mjs    用户级 #0
 postToolUse  全部工具   log                用户级 #1
-用户级文件: C:/Users/you/.harness/hooks.json
-项目级文件: E:/work/.harness/hooks.json
+用户级文件: C:/Users/you/.embedded/hooks.json
+项目级文件: E:/work/.embedded/hooks.json
 ```
 
 - `event` / `matcher` / `command`（含 `args`）/ 来源与序号，全部来自
@@ -300,7 +300,7 @@ postToolUse  全部工具   log                用户级 #1
 **配置坏了，它回一条 error，不回空列表。** 「没有钩子」和「读不出来」是两件事，
 而一个空列表会安安静静地主张前者（R3）。错误信息就是 `HookConfigError` 自己的
 那句，带文件名与 `hooks[N]`——例如
-`钩子配置无效: C:/Users/you/.harness/hooks.json（hooks[0]: 未知字段 "macher"）`。
+`钩子配置无效: C:/Users/you/.embedded/hooks.json（hooks[0]: 未知字段 "macher"）`。
 下一轮仍会照常开跑，只是没有钩子（见「状态事件」）。
 
 **`reload` 只是重读给界面看。** 它不改变正在跑的会话——钩子是 `runSession` 在

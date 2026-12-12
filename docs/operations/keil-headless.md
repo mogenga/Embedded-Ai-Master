@@ -28,7 +28,7 @@
 
    成功后在 `dist-mcp/keil/server.js` 生成入口。
 
-2. **写配置**：编辑 `$HARNESS_HOME/mcp.json`（Windows 通常是 `C:\Users\<你>\.harness\mcp.json`）：
+2. **写配置**：编辑 `$HARNESS_HOME/mcp.json`（Windows 通常是 `C:\Users\<你>\.embedded\mcp.json`）：
 
    ```json
    {
@@ -49,7 +49,7 @@
 3. **复制权限模板**（可选但推荐）：
 
    ```bash
-   copy mcp-servers\keil\permissions.example.json .harness\permissions.json
+   copy mcp-servers\keil\permissions.example.json .embedded\permissions.json
    ```
 
    模板里取证读数直接放行、运行/烧录/擦除/写参数/改工程默认都要确认。不复制也能用，但所有动作都会走默认策略（一般是拒绝）。

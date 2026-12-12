@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import type { HookDef } from "./types.js";
+import { PROJECT_CONFIG_DIRNAME } from "../config/harness-home.js";
 
 /**
  * `hooks.json` 的读取与严格校验。
@@ -154,7 +155,7 @@ function readConfigFile(filePath: string, source: HookDef["source"]): HookDef[] 
 export function loadHookConfig(opts: LoadHookConfigOptions): LoadedHookConfig {
   const userConfigPath = opts.userConfigPath ?? path.join(opts.home, "hooks.json");
   const projectConfigPath =
-    opts.projectConfigPath ?? path.join(opts.workdir, ".harness", "hooks.json");
+    opts.projectConfigPath ?? path.join(opts.workdir, PROJECT_CONFIG_DIRNAME, "hooks.json");
 
   const user = readConfigFile(userConfigPath, "user") ?? [];
 

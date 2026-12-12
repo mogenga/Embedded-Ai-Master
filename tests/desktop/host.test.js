@@ -2224,7 +2224,7 @@ describe("desktop host", () => {
    * First-run seeding, end to end through the real host process.
    *
    * A checkout has no `resources/corpus/`, so the corpus half answers
-   * `no_bundled_corpus` and leaves `~/.harness/kb` absent — asserted first,
+   * `no_bundled_corpus` and leaves `~/.embedded/kb` absent — asserted first,
    * because "seeded a corpus into the developer's home" is the failure mode
    * that would be invisible until an OTA check started reporting odd versions.
    *
@@ -2522,7 +2522,7 @@ describe.skipIf(!SKILLS_BUILT)("skills", () => {
     expect(events.filter((event) => event.type === "skills")).toHaveLength(1);
   }, HOST_TIMEOUT_MS);
 
-  it("project 存到 <cwd>/.harness/skills，user 存到 <home>/skills", async () => {
+  it("project 存到 <cwd>/.embedded/skills，user 存到 <home>/skills", async () => {
     const home = await tempHome();
     const project = await mkdtemp(path.join(tmpdir(), "eam-skills-project-"));
     tempDirs.push(project);
@@ -2552,10 +2552,10 @@ describe.skipIf(!SKILLS_BUILT)("skills", () => {
       },
     );
 
-    expect(existsSync(path.join(project, ".harness", "skills", "board.md"))).toBe(true);
+    expect(existsSync(path.join(project, ".embedded", "skills", "board.md"))).toBe(true);
     expect(existsSync(path.join(home, "skills", "board.md"))).toBe(false);
     expect(existsSync(path.join(home, "skills", "notes.md"))).toBe(true);
-    expect(existsSync(path.join(project, ".harness", "skills", "notes.md"))).toBe(false);
+    expect(existsSync(path.join(project, ".embedded", "skills", "notes.md"))).toBe(false);
 
     // Both scopes reach one list: the page draws a scope badge per row, so the
     // store's own split has to survive into the event.

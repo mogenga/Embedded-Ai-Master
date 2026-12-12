@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { stat } from "node:fs/promises";
 import path from "node:path";
-import { resolveHarnessHome } from "./config/harness-home.js";
+import { PROJECT_CONFIG_DIRNAME, resolveHarnessHome } from "./config/harness-home.js";
 import {
   isEffortTier,
   loadProviders,
@@ -694,7 +694,7 @@ export async function* runSession(opts: RunOptions): AsyncGenerator<LoopEvent> {
     const signal = opts.signal ?? new AbortController().signal;
 
     // 外部命令钩子。与 `permissions` / `mcp` 同一信任门：只有显式信任（或给了
-    // 显式项目路径）才读 `<workdir>/.harness/hooks.json`。
+    // 显式项目路径）才读 `<workdir>/.embedded/hooks.json`。
     //
     // 读配置失败**不阻止运行**：钩子是加固，不是运行的前提。发一条 status 就够了，
     // 与 `mcp_config_failed` 同一处置；直接抛错会让一个坏掉的 hooks.json 把一次
@@ -811,7 +811,7 @@ export async function* runSession(opts: RunOptions): AsyncGenerator<LoopEvent> {
         const explicitProjectPath = opts.mcp?.projectConfigPath;
         const trustProject =
           opts.mcp?.trustProjectConfig === true || explicitProjectPath !== undefined;
-        const defaultProjectPath = path.join(runCwd, ".harness", "mcp.json");
+        const defaultProjectPath = path.join(runCwd, PROJECT_CONFIG_DIRNAME, "mcp.json");
         if (!trustProject && existsSync(defaultProjectPath)) {
           enqueueMcpStatus({
             status: "mcp_project_config_skipped",

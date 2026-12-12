@@ -5,6 +5,9 @@ import path from "node:path";
 export const IGNORED_DIRS = new Set([
   ".git",
   "node_modules",
+  // 本应用的项目级配置目录（改名前的 `.harness` 一并忽略：别人的仓库里可能
+  // 还留着旧目录，扫描它只会白占文件预算）。
+  ".embedded",
   ".harness",
   "dist",
   "coverage",

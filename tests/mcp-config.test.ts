@@ -24,7 +24,7 @@ function setup(userServers?: Record<string, unknown>, projectServers?: Record<st
   const home = path.join(root, "home");
   const workdir = path.join(root, "work");
   const userConfigPath = path.join(home, "mcp.json");
-  const projectConfigPath = path.join(workdir, ".harness", "mcp.json");
+  const projectConfigPath = path.join(workdir, ".embedded", "mcp.json");
   mkdirSync(home, { recursive: true });
   mkdirSync(workdir, { recursive: true });
   if (userServers !== undefined) {
@@ -332,7 +332,7 @@ describe("MCP 配置加载与合并", () => {
     mkdirSync(home, { recursive: true });
     mkdirSync(workdir, { recursive: true });
     writeJson(path.join(home, "mcp.json"), { mcpServers: { defaultUser: { command: "node" } } });
-    writeJson(path.join(workdir, ".harness", "mcp.json"), {
+    writeJson(path.join(workdir, ".embedded", "mcp.json"), {
       mcpServers: { defaultProject: { command: "node" } },
     });
     writeJson(userConfigPath, { mcpServers: { userTool: { command: "node", cwd: "user-bin" } } });

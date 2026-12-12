@@ -213,7 +213,9 @@ docs/                设计、契约与已知问题
 
 ## 配置
 
-全部配置都在 `$HARNESS_HOME` 下，缺省 `%USERPROFILE%/.harness`（Windows）或 `~/.harness`。
+全部配置都在 `$HARNESS_HOME` 下，缺省 `%USERPROFILE%/.embedded`（Windows）或 `~/.embedded`。
+
+> **2026-12-12 改名**：目录由 `~/.harness` 改为 `~/.embedded`。旧目录**不会**自动迁移——升级后看到的是空配置，需重新设置模型服务等；旧文件仍完整保留在 `~/.harness`，可手工复制。
 
 | 文件 | 内容 |
 |---|---|
@@ -265,7 +267,7 @@ docs/                设计、契约与已知问题
 
 应用会写的四份配置都由「临时文件 + 落盘 + 改名」原子替换；内容非法时报错并保留原文件，不写坏。`corpus.json` 只读不写。
 
-项目级配置（工作目录下的 `.harness/mcp.json` 与 `.harness/permissions.json`）**默认不加载**，需要显式信任或显式传路径；跳过时会写一条状态事件，不静默。
+项目级配置（工作目录下的 `.embedded/mcp.json` 与 `.embedded/permissions.json`）**默认不加载**，需要显式信任或显式传路径；跳过时会写一条状态事件，不静默。
 
 ## 命令
 
@@ -728,7 +730,7 @@ agent 的写入经数据目录下的邮箱交给持口的面板执行，面板�
 | 作用域 | 位置 |
 |---|---|
 | 用户 | 数据目录的 `skills/`，另有 CLI 技能库 |
-| 项目 | 工作目录下的 `.harness/skills/`，另有 `.agents/skills` |
+| 项目 | 工作目录下的 `.embedded/skills/`，另有 `.agents/skills` |
 
 - 同名时**项目覆盖用户**，同层里 CLI 压应用。
 - 可选的元数据只认描述与参数提示；**没有元数据也是合法技能**。

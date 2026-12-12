@@ -46,7 +46,7 @@
 
 ### 1.2 已观测到的代价
 
-真实会话 `~/.harness/sessions/715f0aba-…/session.v1.jsonl`（2026-10-25，用户输入「长思考」）：
+真实会话 `~/.embedded/sessions/715f0aba-…/session.v1.jsonl`（2026-10-25，用户输入「长思考」）：
 
 | # | 调用 | 目的 |
 |---|---|---|
@@ -196,7 +196,7 @@
 | 检查 | 结果 |
 |---|---|
 | `grep -rn "memory" --include=*.ts src/` | **零命中** |
-| `~/.harness/memory/` | **目录不存在**（`~/.harness/` 下只有 `corpus.json` / `kb/` / `mcp.json` / `providers.json` / `serial/` / `sessions/`） |
+| `~/.embedded/memory/` | **目录不存在**（`~/.embedded/` 下只有 `corpus.json` / `kb/` / `mcp.json` / `providers.json` / `serial/` / `sessions/`） |
 | `desktop/MATRIX.md` 隐藏清单 | memory / instructions / hooks 一起列在「内核根本没有这个能力」里 |
 
 所以本节与 `instructions` 不同：`instructions` 缺的是「读文件」这一步（文件本身普遍存在、格式清楚），`memory` 缺的是**整套系统**——存什么、什么时候提取、怎么去重、注入多少、怎么防恶意仓库投毒。
@@ -413,7 +413,7 @@ throw new PromptsConfigError(
 | # | 待定项 | 卡在什么上 | 重启条件 |
 |---|---|---|---|
 | **T1** | `environment` 是否加 git repo / 分支 | 用户评审原话：「git 功能暂不支持，写入文档，待定，而且这是面向嵌入式开发，是否需要 git 还有待商榷」 | 三条同时满足：① 内核或 MCP 有了让模型可用 git 的能力；② 出现「模型因不知道分支而做错事」的实际案例；③ 嵌入式调试场景确实需要版本信息（如同一份参考手册在不同固件版本下的差异） |
-| **T2** | `memory` 节的内容形态与提取时机 | 用户评审原话：「后续肯定是要有记忆系统的，待定」。内核目前**一行读记忆的代码都没有**（`grep -rn "memory" src/` 为空），`~/.harness/memory/` 目录也不存在 | 记忆系统立项时。那时要一并定：提取时机（自动 / 手动）、去重、注入预算、防恶意仓库（Claude Code 有专门防护，见 `harness-comparison.md:124`） |
+| **T2** | `memory` 节的内容形态与提取时机 | 用户评审原话：「后续肯定是要有记忆系统的，待定」。内核目前**一行读记忆的代码都没有**（`grep -rn "memory" src/` 为空），`~/.embedded/memory/` 目录也不存在 | 记忆系统立项时。那时要一并定：提取时机（自动 / 手动）、去重、注入预算、防恶意仓库（Claude Code 有专门防护，见 `harness-comparison.md:124`） |
 
 ### 7.3 本轮不做但需要记住的两条
 

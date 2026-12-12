@@ -146,7 +146,7 @@ describe("matchesGlob", () => {
    * `*` 与 `**` 都匹配点开头的隐藏文件（D-081）。
    *
    * 这与常见 shell glob 的默认行为相反，是**有意保留**的：`description` 已写明，
-   * 忽略的是 `.git` / `.harness` 这类整个目录（走忽略表），而根级 `.env` 这类
+   * 忽略的是 `.git` / `.embedded` 这类整个目录（走忽略表），而根级 `.env` 这类
    * 文件应该能被模型看到。
    *
    * 若将来要对齐 shell 语义（增加 `dot` 选项或默认排除），改这条断言的同时按
@@ -196,6 +196,8 @@ describe("isIgnoredDirectory 排除清单", () => {
   it.each([
     ".git",
     "node_modules",
+    ".embedded",
+    // 改名前的项目配置目录；清单里同时保留两个名字。
     ".harness",
     "dist",
     "coverage",
@@ -351,9 +353,9 @@ describe("glob 执行", () => {
     expect(r.text).toBe("(no matches)");
   });
 
-  it("跳过 .git/node_modules/.harness/dist/coverage", async () => {
+  it("跳过 .git/node_modules/.embedded/dist/coverage", async () => {
     const workdir = makeWorkdir();
-    for (const dir of [".git", "node_modules", ".harness", "dist", "coverage"]) {
+    for (const dir of [".git", "node_modules", ".embedded", "dist", "coverage"]) {
       writeAt(workdir, `${dir}/x.ts`);
     }
     writeAt(workdir, "src/keep.ts");

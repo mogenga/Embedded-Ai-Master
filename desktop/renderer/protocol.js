@@ -1185,7 +1185,7 @@ export function sessionEventToHostEvents(event, ctx) {
           level: "warn",
           text:
             `项目钩子配置未加载（未信任该工作区）: ${textOf(payload.message)}` +
-            `——信任后才会读取 .harness/hooks.json`,
+            `——信任后才会读取 .embedded/hooks.json`,
         });
       }
       break;

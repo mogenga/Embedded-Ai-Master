@@ -33,7 +33,7 @@ const FLUSH_DEBOUNCE_MS = 150;
  * small JSON file (atomic via rename) and `embed_serial` reads that. Global,
  * not per-session: the monitor outlives any one conversation.
  */
-export function serialRingPath(home = process.env.HARNESS_HOME?.trim() || path.join(os.homedir(), ".harness")) {
+export function serialRingPath(home = process.env.HARNESS_HOME?.trim() || path.join(os.homedir(), ".embedded")) {
   return path.join(home, "serial", "ring.json");
 }
 
@@ -45,7 +45,7 @@ export function serialRingPath(home = process.env.HARNESS_HOME?.trim() || path.j
  * host, which already owns the port, executes it and writes the reply. One
  * consumer per file: the host drains the requests directory every tick.
  */
-export function serialMailboxDir(home = process.env.HARNESS_HOME?.trim() || path.join(os.homedir(), ".harness")) {
+export function serialMailboxDir(home = process.env.HARNESS_HOME?.trim() || path.join(os.homedir(), ".embedded")) {
   return path.join(home, "serial", "requests");
 }
 /** Max characters buffered for one line. */

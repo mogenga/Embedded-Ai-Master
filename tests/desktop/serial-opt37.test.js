@@ -100,7 +100,7 @@ let prevHome;
 
 beforeEach(() => {
   // The bridge mirrors its ring under `HARNESS_HOME`; keep it in a temp dir so
-  // no test writes into the real `~/.harness`.
+  // no test writes into the real `~/.embedded`.
   homeDir = fs.mkdtempSync(path.join(os.tmpdir(), "eam-serial-measure-"));
   prevHome = process.env.HARNESS_HOME;
   process.env.HARNESS_HOME = homeDir;

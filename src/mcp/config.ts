@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { McpConfigError } from "./errors.js";
+import { PROJECT_CONFIG_DIRNAME } from "../config/harness-home.js";
 
 export interface McpServerConfig {
   name: string;
@@ -221,7 +222,7 @@ function mergeServer(
 
 export function loadMcpConfig(opts: LoadMcpConfigOptions): McpServerConfig[] {
   const userPath = opts.userConfigPath ?? path.join(opts.home, "mcp.json");
-  const projectPath = opts.projectConfigPath ?? path.join(opts.workdir, ".harness", "mcp.json");
+  const projectPath = opts.projectConfigPath ?? path.join(opts.workdir, PROJECT_CONFIG_DIRNAME, "mcp.json");
   const userServers = parseConfigFile(userPath, opts.onWarning);
   const projectServers = opts.includeProject === false
     ? new Map<string, PartialServerConfig>()

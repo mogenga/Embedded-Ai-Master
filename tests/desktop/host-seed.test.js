@@ -23,10 +23,10 @@ import { RESOURCES_PATH_ENV } from "../../desktop/host/roots.js";
  *   whole task exists for: a new install has a knowledge base without the
  *   operator copying anything.
  * - Development — the same home is untouched apart from the `mcp` entry, which
- *   the kernel skips because there is no `current`. A developer's `~/.harness`
+ *   the kernel skips because there is no `current`. A developer's `~/.embedded`
  *   must not be filled with a shipped corpus that then looks like an OTA result.
  *
- * Nothing here reads the real `~/.harness`, no corpus file leaves a temp
+ * Nothing here reads the real `~/.embedded`, no corpus file leaves a temp
  * directory, and no request is made: seeding is pure filesystem work.
  */
 

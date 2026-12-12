@@ -112,7 +112,7 @@ describe("resolveRoots", () => {
  * this waits for exit rather than for an event. `HARNESS_HOME` and
  * `AGENTS_HOME` are always pointed at a temp directory for the same reason
  * `host.test.js` does it: a test process must never read or write the
- * machine's real `~/.harness` or `~/.agents/skills`, even when the case is
+ * machine's real `~/.embedded` or `~/.agents/skills`, even when the case is
  * expected to die before either is touched.
  */
 function runToExit(env, home) {

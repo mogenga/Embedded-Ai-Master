@@ -211,13 +211,13 @@ describe("两种 hooks 状态各有分支", () => {
   it("hooks_project_config_skipped 画一条 warn，说的是未信任而不是坏了", () => {
     const out = translate({
       status: "hooks_project_config_skipped",
-      message: "E:/work/.harness/hooks.json",
+      message: "E:/work/.embedded/hooks.json",
     });
 
     expect(out).toHaveLength(1);
     expect(out[0].type).toBe("notice");
     expect(out[0].level).toBe("warn");
-    expect(String(out[0].text)).toContain("E:/work/.harness/hooks.json");
+    expect(String(out[0].text)).toContain("E:/work/.embedded/hooks.json");
     // The two statuses need different next steps, so they must not share a
     // sentence: "读取失败" would send someone to look for a syntax error in a
     // file that is valid and merely untrusted.
@@ -651,9 +651,9 @@ describe.skipIf(!DIST_BUILT || !HOOKS_BUILT)("宿主端到端：用户级钩子�
     const script = await writeHook(root, "project.mjs", [
       'process.stdout.write("should not run", () => process.exit(0));',
     ]);
-    await mkdir(path.join(work, ".harness"), { recursive: true });
+    await mkdir(path.join(work, ".embedded"), { recursive: true });
     await writeFile(
-      path.join(work, ".harness", "hooks.json"),
+      path.join(work, ".embedded", "hooks.json"),
       JSON.stringify({
         version: 1,
         hooks: [{ event: "postToolUse", command: process.execPath, args: [script] }],

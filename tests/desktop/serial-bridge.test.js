@@ -547,8 +547,8 @@ describe("P1 修复的行为锁定", () => {
 });
 
 describe("serialRingPath", () => {
-  it("honors HARNESS_HOME and defaults to ~/.harness/serial/ring.json", () => {
+  it("honors HARNESS_HOME and defaults to ~/.embedded/serial/ring.json", () => {
     expect(serialRingPath("/tmp/h1")).toBe(path.join("/tmp/h1", "serial", "ring.json"));
-    expect(serialRingPath()).toBe(path.join(os.homedir(), ".harness", "serial", "ring.json"));
+    expect(serialRingPath()).toBe(path.join(os.homedir(), ".embedded", "serial", "ring.json"));
   });
 });

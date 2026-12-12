@@ -6,6 +6,7 @@ import path from "node:path";
 import { ToolPathError, resolveInWorkdir } from "../tools/path-safety.js";
 import { isWindowsReservedName } from "../tools/pipeline.js";
 import type { Skill, SkillProblem, SkillScope } from "./types.js";
+import { PROJECT_CONFIG_DIRNAME } from "../config/harness-home.js";
 
 export type { Skill, SkillProblem, SkillScope } from "./types.js";
 
@@ -22,7 +23,7 @@ export type { Skill, SkillProblem, SkillScope } from "./types.js";
  * |---|---|---|
  * | 1 | `<home>/skills/` | 本应用（设置页保存到这里） |
  * | 2 | `<agentsHome>/skills/` | skill CLI（`~/.agents`，目录式 `<name>/SKILL.md`） |
- * | 3 | `<workdir>/.harness/skills/` | 本应用（项目级） |
+ * | 3 | `<workdir>/.embedded/skills/` | 本应用（项目级） |
  * | 4 | `<workdir>/.agents/skills/` | skill CLI（项目级） |
  *
  * 项目级压过用户级，同一层里 `.agents` 压过应用的库：`/name` 指向哪一个，
@@ -169,7 +170,7 @@ function resolveRoots(roots: SkillRoots): ResolvedRoots {
     ...(workdir === undefined
       ? []
       : [
-          { dir: path.join(workdir, ".harness", "skills"), scope: "project", kind: "app" },
+          { dir: path.join(workdir, PROJECT_CONFIG_DIRNAME, "skills"), scope: "project", kind: "app" },
           { dir: path.join(workdir, ".agents", "skills"), scope: "project", kind: "cli" },
         ] satisfies SkillRoot[]),
   ];
@@ -571,7 +572,7 @@ export interface WriteSkillInput {
  * 写入一个技能并返回归一化后的结果（description/argumentHint 缺省为空串，
  * body 已裁掉首尾空白）。校验全部在落盘之前完成：非法输入不会碰到已有文件。
  *
- * **写入只落在应用的库里**（`<home>/skills/` 或 `<workdir>/.harness/skills/`），
+ * **写入只落在应用的库里**（`<home>/skills/` 或 `<workdir>/.embedded/skills/`），
  * 从不改 skill CLI 的目录——那是 CLI 管的，别人 `skill update` 一次就会覆盖，
  * 而我们的写入会变成一次静默丢失。因此当同名技能来自优先级更高的 `.agents`
  * 根时，写进去**看不见**（读的时候被覆盖），这里直接拒绝并说出那个文件的路径，

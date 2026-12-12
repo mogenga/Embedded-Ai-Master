@@ -917,7 +917,7 @@ describe("loadHookConfig 的信任门", () => {
     await writeConfig(path.join(home, "hooks.json"), [
       { event: "preToolUse", command: "user-cmd" },
     ]);
-    await writeConfig(path.join(workdir, ".harness", "hooks.json"), [
+    await writeConfig(path.join(workdir, ".embedded", "hooks.json"), [
       { event: "preToolUse", command: "project-cmd" },
     ]);
 
@@ -925,7 +925,7 @@ describe("loadHookConfig 的信任门", () => {
 
     expect(loaded.hooks.map((hook) => hook.command)).toEqual(["user-cmd"]);
     expect(loaded.hooks[0]).toMatchObject({ source: "user", index: 0 });
-    expect(loaded.projectSkipped).toBe(path.join(workdir, ".harness", "hooks.json"));
+    expect(loaded.projectSkipped).toBe(path.join(workdir, ".embedded", "hooks.json"));
   });
 
   it("信任时读两份，序号各自从 0 起、来源可区分", async () => {
@@ -935,7 +935,7 @@ describe("loadHookConfig 的信任门", () => {
       { event: "preToolUse", command: "user-a" },
       { event: "preToolUse", command: "user-b" },
     ]);
-    await writeConfig(path.join(workdir, ".harness", "hooks.json"), [
+    await writeConfig(path.join(workdir, ".embedded", "hooks.json"), [
       { event: "postToolUse", command: "project-a" },
     ]);
 
@@ -1091,12 +1091,12 @@ describe("runSession 的钩子装配", () => {
     const home = path.join(tmp, "home-skip");
     const workdir = path.join(tmp, "work-skip");
     await mkdir(home, { recursive: true });
-    await mkdir(path.join(workdir, ".harness"), { recursive: true });
+    await mkdir(path.join(workdir, ".embedded"), { recursive: true });
     const script = await writeScript("project-note.mjs", [
       'process.stdout.write("should not run", () => process.exit(0));',
     ]);
     await writeFile(
-      path.join(workdir, ".harness", "hooks.json"),
+      path.join(workdir, ".embedded", "hooks.json"),
       JSON.stringify({
         version: 1,
         hooks: [{ event: "postToolUse", command: NODE, args: [script] }],
@@ -1110,7 +1110,7 @@ describe("runSession 的钩子装配", () => {
     expect(toolResults(events)[0]?.text).not.toContain("should not run");
     expect(statusPayloads(home)).toContainEqual({
       status: "hooks_project_config_skipped",
-      message: path.join(workdir, ".harness", "hooks.json"),
+      message: path.join(workdir, ".embedded", "hooks.json"),
     });
   });
 
@@ -1118,12 +1118,12 @@ describe("runSession 的钩子装配", () => {
     const home = path.join(tmp, "home-trust");
     const workdir = path.join(tmp, "work-trust");
     await mkdir(home, { recursive: true });
-    await mkdir(path.join(workdir, ".harness"), { recursive: true });
+    await mkdir(path.join(workdir, ".embedded"), { recursive: true });
     const script = await writeScript("trusted-note.mjs", [
       'process.stdout.write("trusted hook ran", () => process.exit(0));',
     ]);
     await writeFile(
-      path.join(workdir, ".harness", "hooks.json"),
+      path.join(workdir, ".embedded", "hooks.json"),
       JSON.stringify({
         version: 1,
         hooks: [{ event: "postToolUse", command: NODE, args: [script] }],

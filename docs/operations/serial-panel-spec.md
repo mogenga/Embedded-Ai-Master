@@ -86,7 +86,7 @@ agent（MCP）
 
 | 命令 | 行为 |
 |---|---|
-| `serialOpen {port, baud, encoding?}` | 开缓冲、回 `serial_snapshot` |
+| `serialOpen {port, baud, encoding?, dataBits?, stopBits?, parity?}` | 开缓冲、回 `serial_snapshot`；线路参数缺省 8 / 1 / none，非法值 open 如实报错 |
 | `serialStatus {port?}` | 回 `serial_snapshot`（带 ring 尾部，否则切 tab 回来会清屏） |
 | `serialClear {port?}` | 清缓冲、广播 `serial_cleared` |
 | `serialClose` | 关全部打开的口、回 `serial_state` |
@@ -94,9 +94,12 @@ agent（MCP）
 | `serialLine {port?, line, value}` | **DTR/RTS** 手动控制（板子复位手势） |
 | `serialBaud {port?, baud}` | 运行中改波特率，不断链路 |
 | `serialEncoding {encoding}` | 运行中切换文本编码（utf-8 / gbk） |
+| `serialLineParams {port?, dataBits, stopBits, parity}` | 运行中改线路参数：**关旧口按新参数重开**，会话（ring / 编码 / 计数）保留，成功回一条 `serial_state{mode:"reconfigured"}`；失败 `open:false + error` |
 | `listSerialPorts` | 渲染层 `fillSerialControls()` 的端口下拉需要它 |
 
-> 上表是**最终实现**的命令集（2026-11-03 按 `desktop/host/host.js` 校正）；本文一期只规划了前六项，DTR/RTS、热切波特率与编码是后续轮次加的。
+> 上表是**最终实现**的命令集（2026-11-03 按 `desktop/host/host.js` 校正；2026-12-12 补 `serialLineParams`）；本文一期只规划了前六项，DTR/RTS、热切波特率与编码是后续轮次加的。
+>
+> **2026-12-12 · 线路参数为什么是「关-重开」**：`serialport` 13 的 `port.update()` 只接受 `baudRate`（`@serialport/stream` 的签名与 `bindings-cpp` 的 `ConnectionOptionsBaton` 都只写 `DCB.BaudRate`），dataBits / stopBits / parity 只能在打开时设定。重开必然重新拉 DTR，多数开发板因此复位——这是用户明确接受的代价（AskUserQuestion 2026-12-12）。重开期间旧口的 close 由 `reconfiguring` 标记挡住，不会拆会话；`close()` 先删 session 再 await，避免在途重开把已关会话复活。
 
 ### 渲染层改动清单（极小）
 

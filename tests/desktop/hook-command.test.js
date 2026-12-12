@@ -235,7 +235,7 @@ describe("坏配置报 error，不冒充「没有钩子」", () => {
 
     const view = viewFor(home, work);
     expect(view.userConfigPath).toBe(path.join(home, "hooks.json"));
-    expect(view.projectConfigPath).toBe(path.join(work, ".harness", "hooks.json"));
+    expect(view.projectConfigPath).toBe(path.join(work, ".embedded", "hooks.json"));
   });
 
   it("hooksDefaultPaths 与 src/hooks/config.ts 的默认值一致", () => {
@@ -245,12 +245,15 @@ describe("坏配置报 error，不冒充「没有钩子」", () => {
     // than to a comment.
     const config = readSource("src/hooks/config.ts");
     expect(config).toContain('path.join(opts.home, "hooks.json")');
-    expect(config).toContain('path.join(opts.workdir, ".harness", "hooks.json")');
+    // 2026-12-12 改名：项目级目录名来自 `PROJECT_CONFIG_DIRNAME`，不是第二个
+    // 字面量——这一条钉的是「宿主的两处默认路径与内核用的是同一个名字」。
+    expect(config).toContain("path.join(opts.workdir, PROJECT_CONFIG_DIRNAME, \"hooks.json\")");
+    expect(readSource("src/config/harness-home.ts")).toContain('PROJECT_CONFIG_DIRNAME = ".embedded"');
     const home = path.join("C:", "h");
     const work = path.join("C:", "w");
     expect(hooksDefaultPaths(home, work)).toStrictEqual({
       userConfigPath: path.join(home, "hooks.json"),
-      projectConfigPath: path.join(work, ".harness", "hooks.json"),
+      projectConfigPath: path.join(work, ".embedded", "hooks.json"),
     });
   });
 });
@@ -274,9 +277,9 @@ describe("项目级文件如实披露，不假装加载", () => {
       ]),
       "utf8",
     );
-    await mkdir(path.join(work, ".harness"), { recursive: true });
+    await mkdir(path.join(work, ".embedded"), { recursive: true });
     await writeFile(
-      path.join(work, ".harness", "hooks.json"),
+      path.join(work, ".embedded", "hooks.json"),
       hookFile([{ event: "preToolUse", command: "project-hook" }]),
       "utf8",
     );
@@ -288,7 +291,7 @@ describe("项目级文件如实披露，不假装加载", () => {
     // The project entry is *not* in the list — it is not what the next run
     // loads — but its existence travels as its own field.
     expect(view.hooks.some((hook) => hook.command === "project-hook")).toBe(false);
-    expect(view.projectSkipped).toBe(path.join(work, ".harness", "hooks.json"));
+    expect(view.projectSkipped).toBe(path.join(work, ".embedded", "hooks.json"));
   });
 
   it("没有项目级文件时不写 projectSkipped（「没有」≠「有但没加载」）", async () => {
@@ -299,7 +302,7 @@ describe("项目级文件如实披露，不假装加载", () => {
 
     expect(view.hooks).toStrictEqual([]);
     expect(view).not.toHaveProperty("projectSkipped");
-    expect(view.projectConfigPath).toBe(path.join(work, ".harness", "hooks.json"));
+    expect(view.projectConfigPath).toBe(path.join(work, ".embedded", "hooks.json"));
   });
 
   it("一条钩子的行带着 event / command / source / index，缺省字段不补", async () => {

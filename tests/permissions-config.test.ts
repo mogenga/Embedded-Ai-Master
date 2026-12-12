@@ -58,7 +58,7 @@ function userPath(home: string): string {
 }
 
 function projectPath(workdir: string): string {
-  return path.join(workdir, ".harness", "permissions.json");
+  return path.join(workdir, ".embedded", "permissions.json");
 }
 
 function expectConfigError(fn: () => unknown, code?: string): PermissionConfigError {

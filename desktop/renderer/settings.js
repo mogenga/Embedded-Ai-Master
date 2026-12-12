@@ -4986,7 +4986,7 @@ function dataFolderPath() {
     const cut = Math.max(file.lastIndexOf("/"), file.lastIndexOf("\\"));
     if (cut > 0) return file.slice(0, cut);
   }
-  return "$HARNESS_HOME (default ~/.harness)";
+  return "$HARNESS_HOME (default ~/.embedded)";
 }
 
 /**

@@ -48,7 +48,7 @@ function userDir(home: string): string {
 }
 
 function projectDir(workdir: string): string {
-  return path.join(workdir, ".harness", "skills");
+  return path.join(workdir, ".embedded", "skills");
 }
 
 function writeSkillFile(dir: string, fileName: string, text: string): string {
@@ -243,7 +243,7 @@ describe("frontmatter 解析", () => {
   });
 
   it("指向根目录之外的符号链接不会被当成技能读出来", () => {
-    // 项目技能住在 `.harness/skills/`，那是**别人的仓库**能提交的内容。一个
+    // 项目技能住在 `.embedded/skills/`，那是**别人的仓库**能提交的内容。一个
     // `.md` 链接若指向技能根之外的任意文件，跟随它就会把那个文件的内容当成
     // 提示词正文，随下一次 `/名称` 发送给模型。与 `listDirectory` /
     // `listSessionArtifacts` 同一条规则：符号链接不跟随。
@@ -605,7 +605,7 @@ describe("removeSkill", () => {
 
     expect(readFileSync(sentinel, "utf8")).toBe("不该被删掉\n");
     expect(readdirSync(userDir(home))).toEqual([]);
-    expect(existsSync(path.join(workdir, ".harness"))).toBe(false);
+    expect(existsSync(path.join(workdir, ".embedded"))).toBe(false);
   });
 
   it("作用域必须是显式给出的 user / project", async () => {

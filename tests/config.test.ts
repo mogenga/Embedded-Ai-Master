@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { resolveHarnessHome } from "../src/config/harness-home.js";
+import {
+  HARNESS_HOME_DIRNAME,
+  LEGACY_HARNESS_HOME_DIRNAME,
+  PROJECT_CONFIG_DIRNAME,
+  legacyHarnessHome,
+  resolveHarnessHome,
+} from "../src/config/harness-home.js";
 import {
   ConfigLoadError,
   ConfigValidationError,
@@ -256,13 +262,29 @@ describe("配置加载", () => {
     expect(resolveHarnessHome({ HARNESS_HOME: "  C:/custom home  " })).toBe("C:/custom home");
   });
 
-  it("HARNESS_HOME 缺省时使用用户目录下的 .harness", () => {
-    expect(resolveHarnessHome({})).toMatch(/\.harness$/);
+  // 2026-12-12 改名：`.harness` → `.embedded`（用户要求）。断言用常量而不是
+  // 字面量，因为两个名字都还要存在——一个是缺省目录，一个是「旧目录还在」的
+  // 提示来源。下面另有一条钉住「两者不同」的不变量。
+  it("HARNESS_HOME 缺省时使用用户目录下的 .embedded", () => {
+    expect(HARNESS_HOME_DIRNAME).toBe(".embedded");
+    expect(resolveHarnessHome({})).toMatch(new RegExp(`${HARNESS_HOME_DIRNAME.replace(".", "\\.")}$`));
   });
 
-  it("HARNESS_HOME 为空或仅空白时使用用户目录下的 .harness", () => {
-    expect(resolveHarnessHome({ HARNESS_HOME: "" })).toMatch(/\.harness$/);
-    expect(resolveHarnessHome({ HARNESS_HOME: "   " })).toMatch(/\.harness$/);
+  it("HARNESS_HOME 为空或仅空白时使用用户目录下的 .embedded", () => {
+    expect(resolveHarnessHome({ HARNESS_HOME: "" })).toMatch(/\.embedded$/);
+    expect(resolveHarnessHome({ HARNESS_HOME: "   " })).toMatch(/\.embedded$/);
+  });
+
+  it("旧目录名只用于提示：与缺省目录不同，且默认路径不落在旧目录里", () => {
+    expect(LEGACY_HARNESS_HOME_DIRNAME).toBe(".harness");
+    expect(LEGACY_HARNESS_HOME_DIRNAME).not.toBe(HARNESS_HOME_DIRNAME);
+    expect(legacyHarnessHome()).toMatch(/\.harness$/);
+    expect(resolveHarnessHome({})).not.toBe(legacyHarnessHome());
+  });
+
+  it("项目级配置目录与用户级同名（.embedded），不是旧的 .harness", () => {
+    expect(PROJECT_CONFIG_DIRNAME).toBe(".embedded");
+    expect(PROJECT_CONFIG_DIRNAME).toBe(HARNESS_HOME_DIRNAME);
   });
 
   // D-170：测试忘了隔离就会写进用户真实配置目录，且事后难以追溯来源。
@@ -281,7 +303,7 @@ describe("配置加载", () => {
       expect(message).toContain("HARNESS_HOME");
       expect(message).toContain("harnessHome");
       // 错误不得把真实 home 泄露成「可用值」。
-      expect(message).not.toMatch(/\.harness/);
+      expect(message).not.toMatch(/\.harness|\.embedded/);
     });
 
     it("NODE_ENV=test 同样触发守卫", () => {
@@ -294,9 +316,9 @@ describe("配置加载", () => {
       );
     });
 
-    it("非测试环境行为不变：没有 HARNESS_HOME 时仍返回用户目录下的 .harness", () => {
-      expect(resolveHarnessHome({ NODE_ENV: "production" })).toMatch(/\.harness$/);
-      expect(resolveHarnessHome({ VITEST: "" })).toMatch(/\.harness$/);
+    it("非测试环境行为不变：没有 HARNESS_HOME 时仍返回用户目录下的 .embedded", () => {
+      expect(resolveHarnessHome({ NODE_ENV: "production" })).toMatch(/\.embedded$/);
+      expect(resolveHarnessHome({ VITEST: "" })).toMatch(/\.embedded$/);
     });
   });
 

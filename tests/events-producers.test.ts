@@ -423,9 +423,9 @@ describe("toMcpStatusPayload", () => {
     expect(
       toMcpStatusPayload({
         status: "mcp_project_config_skipped",
-        message: "/work/.harness/mcp.json",
+        message: "/work/.embedded/mcp.json",
       }),
-    ).toEqual({ kind: "project_config_skipped", message: "/work/.harness/mcp.json" });
+    ).toEqual({ kind: "project_config_skipped", message: "/work/.embedded/mcp.json" });
     expect(
       toMcpStatusPayload({
         status: "mcp_tool_name_renamed",

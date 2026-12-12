@@ -44,7 +44,7 @@ Embedded-Ai-Master 的桌面应用是一个薄壳。编译器不进安装包；�
     txn-<random>\                          ← 进行中的安装事务
 ```
 
-根目录是 OS 数据目录，**不是** `~/.harness`。后者放的是会随 Windows 配置
+根目录是 OS 数据目录，**不是** `~/.embedded`（2026-12-12 前叫 `~/.harness`）。后者放的是会随 Windows 配置
 文件漫游、会被卷进备份的小型 JSON；把几个 GB 的编译器放进去会让每次备份
 都昂贵。它也不是 Electron 的 `userData`——CLI 与桌面宿主共用同一个根，
 谁都不依赖 Electron。
