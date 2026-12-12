@@ -11,7 +11,7 @@
  * no AV interaction, native binary-safe reads.
  *
  * The external contract is unchanged:
- *   open/close/write/setLine/setBaud/ringTail/listSerialPorts
+ *   open/close/write/setLine/setBaud/setLineParams/ringTail/listSerialPorts
  *   events: serial_lines (debounced batches) | serial_stats | serial_state | serial_snapshot
  *   ring mirror: the agent's embed_serial MCP tool reads ring.json
  */
@@ -80,6 +80,41 @@ function normalizeEncoding(value) {
 }
 
 /**
+ * Data bits / stop bits / parity accepted by `serialport` 13. The values are
+ * the ones its win32 binding's `ToParityEnum` / `ToStopBitEnum` understand
+ * (`desktop/node_modules/@serialport/bindings-cpp/src/serialport.cpp`), not
+ * arbitrary numbers: a typo must fail the open, not silently fall back to 8N1.
+ */
+const DATA_BITS = new Set([5, 6, 7, 8]);
+const STOP_BITS = new Set([1, 1.5, 2]);
+const PARITIES = new Set(["none", "even", "odd", "mark", "space"]);
+
+/**
+ * Normalize the line settings of an open request. Missing values default to
+ * 8N1 — the same default the pane's dropdowns show — and anything else is
+ * refused, so the caller learns about the typo instead of getting a port
+ * whose wire settings are not the ones it asked for (R3).
+ */
+function normalizeLineParams(input = {}) {
+  const dataBits = input.dataBits === undefined ? 8 : Number(input.dataBits);
+  const stopBits = input.stopBits === undefined ? 1 : Number(input.stopBits);
+  const parity = input.parity === undefined ? "none" : String(input.parity).trim().toLowerCase();
+  if (!DATA_BITS.has(dataBits) || !STOP_BITS.has(stopBits) || !PARITIES.has(parity)) return null;
+  return { dataBits, stopBits, parity };
+}
+
+/** The invalid values, spelled out for the `线路参数无效` error. */
+function describeLineParams(input = {}) {
+  const shown = `dataBits=${String(input.dataBits ?? 8)} stopBits=${String(input.stopBits ?? 1)} parity=${String(input.parity ?? "none")}`;
+  return `${shown}（允许 5/6/7/8、1/1.5/2、none/even/odd/mark/space）`;
+}
+
+/** Line settings as every outward payload carries them. */
+function lineOf(session) {
+  return { dataBits: session.line.dataBits, stopBits: session.line.stopBits, parity: session.line.parity };
+}
+
+/**
  * Level classification for the log gutter. Matches the renderer's filters
  * (全部 / 警告+ / 错误) — the same heuristic the pump used to apply.
  */
@@ -128,7 +163,7 @@ function splitLines(text) {
  * Events leave through the `send` callback the host provides.
  */
 export class SerialBridge {
-  /** @type {Map<string, {port: object, name: string, baud: number, ring: object[], dropped: number, dead: boolean, ready: boolean, pending: object[], flushTimer: any, partial: string, rxBytes: number, txBytes: number}>} */
+  /** @type {Map<string, {port: object, name: string, baud: number, line: {dataBits: number, stopBits: number, parity: string}, ring: object[], dropped: number, dead: boolean, ready: boolean, reconfiguring: boolean, pending: object[], flushTimer: any, partial: string, rxBytes: number, txBytes: number}>} */
   #sessions = new Map();
   /** Ring-mirror write failures since construction; surfaced for honesty. */
   #mirrorFailures = 0;
@@ -209,18 +244,18 @@ export class SerialBridge {
       // owner, so the user sees the same data and can type into it. A second
       // open of a port this bridge already holds is answered, not attempted.
       if (session !== undefined) {
-        return { ok: true, port, already: true, baud: session.baud };
+        return { ok: true, port, already: true, baud: session.baud, ...lineOf(session) };
       }
       const baud = Number(request.baud ?? 115200);
       // Detached: the mailbox drain is synchronous and the open resolves on
       // its own `open` event. The reply says it started; the caller polls
       // `status`. The pane is told through the same events a click produces,
       // so the toolbar and the counters follow along without a second path.
-      void this.open(port, baud, { encoding: request.encoding }).then((result) => {
+      void this.open(port, baud, { encoding: request.encoding, dataBits: request.dataBits, stopBits: request.stopBits, parity: request.parity }).then((result) => {
         if (result.ok) {
           this.#send({ type: "serial_snapshot", ...result.snapshot });
         } else {
-          this.#send({ type: "serial_state", open: false, port, baud, error: result.error });
+          this.#send({ type: "serial_state", open: false, port, baud, dataBits: request.dataBits, stopBits: request.stopBits, parity: request.parity, error: result.error });
         }
       }).catch(() => undefined);
       return { ok: true, port, opening: true, baud };
@@ -241,7 +276,7 @@ export class SerialBridge {
       // error — the open is racing this poll by design.
       return session === undefined
         ? { ok: true, port, open: false, ready: false }
-        : { ok: true, port, open: session.ready && !session.dead, ready: session.ready && !session.dead, baud: session.baud };
+        : { ok: true, port, open: session.ready && !session.dead, ready: session.ready && !session.dead, baud: session.baud, ...lineOf(session) };
     }
     if (session === undefined || !session.ready || session.dead) {
       return { ok: false, error: `面板未打开 ${port}（或已断开）；先在面板里开始串口` };
@@ -296,6 +331,7 @@ export class SerialBridge {
     return {
       port: session.name,
       baud: session.baud,
+      ...lineOf(session),
       connected: session.ready && !session.dead,
       lines: ring.slice(start, start + maxLines),
       total: ring.length,
@@ -311,6 +347,10 @@ export class SerialBridge {
    * Keil and most Chinese MCU tutorials print in GBK, and decoding those bytes
    * as UTF-8 turns every Chinese message into replacement characters — the
    * board's output is correct, the codec was wrong.
+   *
+   * `options.dataBits` / `stopBits` / `parity` are the wire settings; missing
+   * ones default to 8N1 and any value `serialport` would not accept fails the
+   * open instead of silently falling back.
    */
   async open(port, baud, options = {}) {
     if (this.#sessions.has(port)) {
@@ -320,11 +360,16 @@ export class SerialBridge {
     if (!Number.isInteger(rate) || rate < 300 || rate > 4_000_000) {
       return { ok: false, error: `波特率无效：${baud}` };
     }
+    const line = normalizeLineParams(options);
+    if (line === null) {
+      return { ok: false, error: `线路参数无效：${describeLineParams(options)}` };
+    }
     const encoding = normalizeEncoding(options.encoding);
     const session = {
       port: null,
       name: port,
       baud: rate,
+      line,
       encoding,
       /** Raw bytes gathered while `encoding` is still `auto`. */
       probe: null,
@@ -339,6 +384,8 @@ export class SerialBridge {
       partial: "",
       rxBytes: 0,
       txBytes: 0,
+      /** True while `setLineParams` is replacing this session's port. */
+      reconfiguring: false,
       // Streaming decoder: the TextDecoder carries partial multi-byte
       // sequences between chunks, so a character split across reads
       // reassembles. Node ships built-in decoders for utf-8 and gbk.
@@ -346,8 +393,32 @@ export class SerialBridge {
     // Under `auto` the decoder is provisional until `#autoDetect` decides; it
     // is never used to emit lines before then.
     session.decoder = new TextDecoder(encoding === "gbk" ? "gbk" : "utf-8");
+
     // False positives only: paths in server / kernel error strings stay ASCII.
     /* eslint-disable-next-line no-irregular-whitespace */
+    const result = await this.#openPort(session, line);
+    if (!result.ok) return result;
+    // The port can fail between its `open` event and this resumption; the
+    // session was not published yet, so `#portWentAway` only marked it dead.
+    if (session.dead) return { ok: false, error: "串口在打开后立即断开" };
+    this.#sessions.set(port, session);
+    return { ok: true, snapshot: { open: true, port, baud: rate, ...lineOf(session), encoding: session.encoding, lines: session.ring, dropped: session.dropped } };
+  }
+
+  /**
+   * Build a port with these line parameters and wait for it to come up.
+   *
+   * The port's own events route through this session, so the same wiring
+   * serves the first open and the re-open `setLineParams` performs. `settle`
+   * answers `{ok:true}` — the caller sends the snapshot, which differs between
+   * the two paths — or `{ok:false, error}`. Once `ok` answers, a later error /
+   * close on this exact port tears the session down and says so over
+   * `serial_state`; only the session's current port may do so, so a port the
+   * re-open already replaced cannot tear down its successor.
+   */
+  #openPort(session, line) {
+    const port = session.name;
+    session.ready = false;
     return new Promise((resolve) => {
       let settled = false;
       const settle = (result) => {
@@ -358,13 +429,20 @@ export class SerialBridge {
       };
       const readyTimer = setTimeout(() => {
         session.dead = true;
-        try { session.port?.close(); } catch { /* already gone */ }
         settle({ ok: false, error: `打开串口超时（${READY_TIMEOUT_MS}ms）` });
+        try { sp?.close(); } catch { /* already gone */ }
       }, READY_TIMEOUT_MS);
 
       let sp;
       try {
-        sp = new this.#PortCtor({ path: port, baudRate: rate, autoOpen: false });
+        sp = new this.#PortCtor({
+          path: port,
+          baudRate: session.baud,
+          dataBits: line.dataBits,
+          stopBits: line.stopBits,
+          parity: line.parity,
+          autoOpen: false,
+        });
       } catch (error) {
         settle({ ok: false, error: `无法创建串口：${error instanceof Error ? error.message : String(error)}` });
         return;
@@ -373,8 +451,7 @@ export class SerialBridge {
 
       sp.on("open", () => {
         session.ready = true;
-        this.#sessions.set(port, session);
-        settle({ ok: true, snapshot: { open: true, port, baud: rate, encoding: session.encoding, lines: session.ring, dropped: session.dropped } });
+        settle({ ok: true });
       });
 
       sp.on("error", (error) => {
@@ -385,12 +462,7 @@ export class SerialBridge {
           settle({ ok: false, error: `打开串口失败：${message}` });
           return;
         }
-        if (!session.dead) {
-          this.#teardown(session);
-          this.#sessions.delete(port);
-          this.#writeClosedMirror(port);
-          this.#send({ type: "serial_state", open: false, port, baud: session.baud, error: `串口错误：${message}` });
-        }
+        this.#portWentAway(session, sp, `串口错误：${message}`);
       });
 
       sp.on("close", () => {
@@ -400,12 +472,7 @@ export class SerialBridge {
           settle({ ok: false, error: "串口在打开过程中被关闭" });
           return;
         }
-        if (!session.dead) {
-          this.#teardown(session);
-          this.#sessions.delete(port);
-          this.#writeClosedMirror(port);
-          this.#send({ type: "serial_state", open: false, port, baud: session.baud });
-        }
+        this.#portWentAway(session, sp, undefined);
       });
 
       // Binary-safe RX: decode per-chunk with a streaming TextDecoder held in
@@ -419,6 +486,9 @@ export class SerialBridge {
       // decoders run over it; the one that produces fewer replacement
       // characters wins and is kept for the rest of the session.
       sp.on("data", (chunk) => {
+        // A re-open marks the old port dead first, but a queued listener can
+        // still fire: only the port this session currently owns may append.
+        if (session.dead || sp !== session.port) return;
         session.rxBytes += chunk.length;
         // The raw bytes ride along so HEX view can show what the wire carried:
         // re-encoding decoded text with TextEncoder shows UTF-8 bytes even
@@ -439,16 +509,34 @@ export class SerialBridge {
         this.#sendStats(session);
       });
 
-      sp.open((error) => {
-        if (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          session.dead = true;
-          clearTimeout(readyTimer);
-          settle({ ok: false, error: `打开串口失败：${message}` });
-        }
-        // Success path is the `open` event above.
-      });
+      // The error listener above already answers the failure; this callback
+      // must not answer twice (a second answer was silently ignored anyway).
+      sp.open(() => {});
     });
+  }
+
+  /**
+   * Error / close on a port the session had already come up on.
+   *
+   * Skipped when the session is already gone or the port is no longer the one
+   * it owns — the re-open's old port lands here once `setLineParams` has
+   * swapped in its successor, and a bogus `open:false` would tear down the
+   * session it just replaced. `reconfiguring` covers the moment before the new
+   * port replaces `session.port`.
+   */
+  #portWentAway(session, sp, error) {
+    if (session.dead || sp !== session.port) return;
+    if (session.reconfiguring) return;
+    // Still inside `open()`'s await (not published yet): let the caller answer
+    // the failure instead of reporting a session nobody was told about.
+    if (this.#sessions.get(session.name) !== session) {
+      session.dead = true;
+      return;
+    }
+    this.#teardown(session);
+    this.#sessions.delete(session.name);
+    this.#writeClosedMirror(session.name);
+    this.#send({ type: "serial_state", open: false, port: session.name, baud: session.baud, ...lineOf(session), ...(error === undefined ? {} : { error }) });
   }
 
   /**
@@ -520,7 +608,7 @@ export class SerialBridge {
     // the next arrival decide again. Explicit choices keep their buffer.
     session.probe = next === "auto" ? null : session.probe;
     // A codec switch is NOT a new session: the pane must keep its transcript.
-    this.#send({ type: "serial_state", open: true, port, baud: session.baud, encoding: next, mode: "reconfigured" });
+    this.#send({ type: "serial_state", open: true, port, baud: session.baud, ...lineOf(session), encoding: next, mode: "reconfigured" });
     return true;
   }
 
@@ -534,21 +622,103 @@ export class SerialBridge {
       session.port.update({ baudRate: rate });
       session.baud = rate;
       // A baud change keeps the session (and its ring) alive — not a new session.
-      this.#send({ type: "serial_state", open: true, port, baud: rate, mode: "reconfigured" });
+      this.#send({ type: "serial_state", open: true, port, baud: rate, ...lineOf(session), mode: "reconfigured" });
       return true;
     } catch {
       return false;
     }
   }
 
+  /**
+   * Change data bits / stop bits / parity on a live session.
+   *
+   * `serialport` cannot reconfigure those three in place (`update()` only
+   * takes baudRate), so the port is closed and a new one is opened with the
+   * new settings. The SESSION survives: ring, dropped, encoding, byte counters
+   * and the held partial belong to the user's transcript, not to the handle.
+   * Thus the old port's own `close` must not tear the session down — the
+   * `reconfiguring` flag makes `#portWentAway` ignore it — and exactly one
+   * `serial_state` with `mode:"reconfigured"` marks the swap.
+   *
+   * Answers false for an absent / not-ready session or invalid values; true
+   * with no event when the values already match. A failed re-open cannot be a
+   * silent success (R3): the session is torn down and `open:false` says why.
+   */
+  async setLineParams(port, params = {}) {
+    const session = this.#sessions.get(port);
+    if (session === undefined || !session.ready || session.dead || session.reconfiguring) return false;
+    const current = session.line;
+    // A field the caller does not name keeps its current value; the renderer
+    // sends all three, but a partial request must not silently reset 8N1.
+    const next = normalizeLineParams({
+      dataBits: params.dataBits ?? current.dataBits,
+      stopBits: params.stopBits ?? current.stopBits,
+      parity: params.parity ?? current.parity,
+    });
+    if (next === null) return false;
+    if (next.dataBits === current.dataBits && next.stopBits === current.stopBits && next.parity === current.parity) {
+      return true; // Nothing to re-open; an event here would just be noise.
+    }
+
+    const old = session.port;
+    session.reconfiguring = true;
+    session.ready = false;
+    // Close the old handle and WAIT for it: Windows refuses a second open of
+    // the same path while the previous handle is still closing. No listener is
+    // stripped — `#portWentAway` ignores the old port's own close because
+    // `reconfiguring` is set and the port is no longer `session.port`.
+    await new Promise((resolve) => {
+      try {
+        old.close(() => resolve());
+      } catch {
+        resolve();
+      }
+      // A wedged driver must not hold the swap forever; force it.
+      setTimeout(resolve, 1500).unref();
+    });
+
+    // A close() / closeAll() during the swap wins: the session is gone by the
+    // time the old handle is, so there is nothing to resurrect.
+    if (!this.#sessions.has(port)) {
+      session.reconfiguring = false;
+      return false;
+    }
+
+    const result = await this.#openPort(session, next);
+    // `close` / `closeAll` took the session while the new port was coming up;
+    // the new handle must not be left open (and no `open:false` is owed — the
+    // close already reported the session gone).
+    if (!this.#sessions.has(port)) {
+      try { session.port?.close(() => {}); } catch { /* already closed */ }
+      return false;
+    }
+    if (!result.ok) {
+      session.reconfiguring = false;
+      session.dead = true;
+      this.#sessions.delete(port);
+      this.#writeClosedMirror(port);
+      this.#send({ type: "serial_state", open: false, port, baud: session.baud, ...lineOf(session), error: result.error });
+      return false;
+    }
+    session.line = next;
+    session.reconfiguring = false;
+    this.#writeMirror();
+    // `mode: "reconfigured"` is the contract the renderer uses to KEEP its
+    // transcript: the port was re-opened, the session was not restarted.
+    this.#send({ type: "serial_state", open: true, port, baud: session.baud, ...next, encoding: session.encoding, mode: "reconfigured" });
+    return true;
+  }
+
   /** Close one port; resolves once the session is gone. */
   async close(port) {
     const session = this.#sessions.get(port);
     if (session === undefined) return false;
+    // Remove it before the awaits below: a `setLineParams` re-open in flight
+    // must see the session gone and stop rather than resurrect it.
     if (!session.dead) {
       this.#teardown(session);
-      this.#sessions.delete(port);
     }
+    this.#sessions.delete(port);
     await new Promise((resolve) => {
       try {
         session.port.drain(() => {
@@ -563,7 +733,7 @@ export class SerialBridge {
     try { session.port.close(() => {}); } catch { /* second close is a no-op */ }
     // The mirror must not keep advertising a port nobody holds.
     this.#writeClosedMirror(port);
-    this.#send({ type: "serial_state", open: false, port, baud: session.baud });
+    this.#send({ type: "serial_state", open: false, port, baud: session.baud, ...lineOf(session) });
     return true;
   }
 
@@ -573,7 +743,7 @@ export class SerialBridge {
     return Promise.all(ports.map((port) => this.close(port)));
   }
 
-  /** Flush pending lines, then mark the session dead so `data` stops flowing. */
+  /** Halt further RX & flush the held partial. `keep` survives the teardown. */
   #teardown(session) {
     session.dead = true;
     // A held-back partial line is real received data: flush it as a line with
@@ -705,7 +875,7 @@ export class SerialBridge {
     // Tell the pane, so the dropdown stops claiming a codec nobody chose.
     // `mode: "reconfigured"` keeps the pane from treating this as a new
     // session and wiping the transcript (auto-detect fires mid-session).
-    this.#send({ type: "serial_state", open: true, port, baud: session.baud, encoding: choice, detected: true, mode: "reconfigured" });
+    this.#send({ type: "serial_state", open: true, port, baud: session.baud, ...lineOf(session), encoding: choice, detected: true, mode: "reconfigured" });
 
     const text = session.decoder.decode(sample, { stream: true });
     const { lines, rest } = splitLines(text);
@@ -745,6 +915,9 @@ export class SerialBridge {
       const ports = [...this.#sessions.values()].map((session) => ({
         port: session.name,
         baud: session.baud,
+        dataBits: session.line.dataBits,
+        stopBits: session.line.stopBits,
+        parity: session.line.parity,
         owner: "panel",
         open: session.ready && !session.dead,
         total: session.ring.length,

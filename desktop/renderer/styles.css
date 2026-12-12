@@ -5943,28 +5943,48 @@ mark.find-hit.current {
   align-items: center;
   flex-wrap: nowrap;
   gap: 6px;
-  padding: 7px 10px;
+  padding: 7px 12px;
   border-bottom: 1px solid var(--border);
   flex: 0 0 auto;
 }
 
-/* The second row holds the stream controls. It needs its own top padding:
-   the row above ends in a 1px rule, and a zero top padding put the filter
-   chips flush against that rule — they read as struck through by it rather
-   than sitting under it. `padding: 7px 10px` is inherited from
-   `.serial-toolbar`, so this only restores the top half. */
+/* The port row is the one line that spends its width on a single field: the
+   port list names friendly devices and needs the whole row, while Start keeps
+   its natural size on the right. */
+.serial-field-grow {
+  flex: 1 1 auto;
+  min-width: 120px;
+}
+
+.serial-field-grow .serial-select {
+  flex: 1 1 auto;
+  max-width: none;
+  width: 100%;
+}
+
+/* Baud / data bits / stop bits / parity / encoding share one row, left-aligned
+   as a group. At the workbench's 320px minimum five fields do not fit, so the
+   row wraps rather than overflowing sideways. */
+.serial-toolbar-params {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 6px 10px;
+}
+
+.serial-toolbar-params .serial-field {
+  flex: 0 0 auto;
+}
+
+/* The stream controls sit under the same rule as the two rows above; keeping
+   the hairline on all three toolbars makes them read as one header block
+   instead of a row that happens to lack a border. They wrap for the same
+   reason row two does: at the 320px workbench minimum the chips, the four
+   icon buttons and Follow do not fit on one line, and a sideways-scrolling
+   header would hide the export and Follow controls with no indication. */
 .serial-toolbar-controls {
   padding-top: 7px;
-  border-bottom: none;
-}
-
-.serial-status-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 12px;
-  border-bottom: 1px solid var(--border);
-  flex: 0 0 auto;
+  flex-wrap: wrap;
+  row-gap: 6px;
 }
 
 .serial-field {
@@ -6003,7 +6023,11 @@ mark.find-hit.current {
   color: var(--text-secondary);
   font-family: var(--mono);
   font-size: var(--text-sm);
-  padding: 3px 22px 3px 6px;
+  /* One control height across the pane's three toolbars and the send area:
+     26px with the border included, so a select, a chip, an icon button and
+     Send all sit on the same line. */
+  height: 26px;
+  padding: 0 22px 0 6px;
   outline: none;
   min-width: 0;
   max-width: 108px;
@@ -6015,6 +6039,15 @@ mark.find-hit.current {
 
 .serial-select:disabled {
   opacity: 0.5;
+}
+
+/* The three frame-format selectors are two to five characters wide; the
+   shared 108px cap would leave a row of five looking like five empty boxes.
+   Their width follows the option text instead. */
+#serial-data-bits,
+#serial-stop-bits,
+#serial-parity {
+  max-width: 88px;
 }
 
 .serial-filter {
@@ -6043,24 +6076,52 @@ mark.find-hit.current {
   flex: 1;
 }
 
+/* The status text is the one line in the pane that must never truncate: the
+   host, the frame format and the codec are what tell the operator the wire
+   settings are the ones the firmware expects, and an ellipsis would hide the
+   half that matters when a failure message follows. The row therefore wraps
+   (counters fall to a second line at narrow widths) and the text breaks
+   between the · separators rather than mid-token: the spaces around them are
+   the break points. */
 .serial-status-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   padding: 5px 12px;
   border-bottom: 1px solid var(--border);
   flex: 0 0 auto;
 }
 
+/* A connection dot ahead of the status text: a colour channel that repeats
+   what the words already say, so it is decorative (aria-hidden) and never the
+   only signal. Idle and disconnected share the neutral border colour; an error
+   is red because the status text also turns red. */
+.serial-status-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+
+.serial-status-row.live .serial-status-dot {
+  background: var(--success);
+}
+
+.serial-status-row.bad .serial-status-dot {
+  background: var(--danger);
+}
+
 .serial-status {
-  flex: 1;
+  flex: 1 1 auto;
   font-family: var(--mono);
   font-size: var(--text-xs);
   color: var(--text-faint);
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* A long failure message has no separators to wrap at; `anywhere` keeps it
+     inside the row instead of pushing the counters off the edge. */
+  overflow-wrap: anywhere;
 }
 
 .serial-status.live {
@@ -6103,6 +6164,26 @@ mark.find-hit.current {
   line-height: 1.5;
   color: var(--text);
   outline: none;
+}
+
+/* The transcript and its empty note share one column, so the note sits in the
+   same reading position as the lines it stands in for. `[hidden]` on the note
+   keeps it out of the flow entirely. */
+.serial-stream {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.serial-empty {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 8px 12px;
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--text-faint);
 }
 
 .serial-line {
@@ -6275,9 +6356,10 @@ mark.find-hit.current {
 .serial-send-input {
   flex: 1;
   min-width: 0;
-  padding: 6px 10px;
+  padding: 0 10px;
+  height: 26px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--text);
   font-family: var(--mono);
@@ -6321,27 +6403,42 @@ mark.find-hit.current {
 .serial-send-options {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 12px 0;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  padding: 7px 12px 0;
 }
 
 .serial-send-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 12px 8px;
+  padding: 7px 12px;
   background: transparent;
   border-top: none;
 }
 
+/* Line toggles, the checkboxes' labels and Send all use one 26px control
+   height, so the two send rows line up with each other and with the input. */
+.serial-line-btn,
+.serial-send-crlf,
+#serial-send,
+.serial-toolbar .icon-button.small {
+  height: 26px;
+}
+
+.serial-toolbar .icon-button.small {
+  width: 26px;
+}
+
 .serial-line-btn {
+  display: inline-flex;
+  align-items: center;
   font-family: var(--mono);
   font-size: var(--text-xs);
   letter-spacing: 0.05em;
   padding: 0 8px;
-  height: 26px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text-faint);
   cursor: pointer;

@@ -5333,11 +5333,13 @@ const handlers = {
   // and the agent reads the same ring through the embed_serial MCP tool —
   // the port is exclusive, the data is shared.
   // -------------------------------------------------------------------------
-  async serialOpen({ port, baud, encoding }) {
+  async serialOpen({ port, baud, encoding, dataBits, stopBits, parity }) {
     const baudNum = Number(baud) || 115200;
-    const result = await serialBridge.open(String(port ?? ""), baudNum, { encoding });
+    const result = await serialBridge.open(String(port ?? ""), baudNum, { encoding, dataBits, stopBits, parity });
     if (!result.ok) {
-      send({ type: "serial_state", open: false, port: String(port ?? ""), baud: baudNum, error: result.error });
+      // The requested settings ride along so the pane can show what was asked
+      // for when the open is refused; there is no effective value yet.
+      send({ type: "serial_state", open: false, port: String(port ?? ""), baud: baudNum, dataBits, stopBits, parity, error: result.error });
       return;
     }
     send({ type: "serial_snapshot", ...result.snapshot });
@@ -5370,6 +5372,9 @@ const handlers = {
       open: true,
       port,
       baud: session.baud,
+      dataBits: session.line.dataBits,
+      stopBits: session.line.stopBits,
+      parity: session.line.parity,
       encoding: session.encoding,
       lines: tail?.lines ?? [],
       dropped: session.dropped,
@@ -5422,6 +5427,33 @@ const handlers = {
     if (!serialBridge.setBaud(port, baud)) {
       send({ type: "notice", level: "warn", text: "serialBaud：波特率无效（300–4000000）" });
     }
+  },
+
+  /**
+   * Runtime line-settings change (data bits / stop bits / parity). The port is
+   * re-opened — `serialport` cannot change these in place — while the session
+   * (ring, encoding, counters) stays. The bridge emits the `serial_state`
+   * that carries the outcome, so a success or a failure is never silent.
+   */
+  serialLineParams(payload) {
+    const { dataBits, stopBits, parity } = payload;
+    const port = payload.port ?? serialBridge.openPorts[0];
+    if (port === undefined) {
+      send({ type: "notice", level: "warn", text: "serialLineParams：无已打开的串口" });
+      return;
+    }
+    void serialBridge
+      .setLineParams(port, { dataBits, stopBits, parity })
+      .then((ok) => {
+        if (!ok) {
+          send({
+            type: "notice",
+            level: "warn",
+            text: `serialLineParams：${port} 参数无效或不支持（数据位 5/6/7/8、停止位 1/1.5/2、校验 none/even/odd/mark/space）`,
+          });
+        }
+      })
+      .catch(() => undefined);
   },
 
   /** Runtime text-codec change (utf-8 / gbk) without dropping the line. */

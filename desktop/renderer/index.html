@@ -587,14 +587,44 @@
                 </div>
               </div>
               <div class="serial-root" id="serial-root" hidden>
-                <div class="serial-toolbar">
-                  <label class="serial-field">
+                <div class="serial-toolbar serial-toolbar-port">
+                  <label class="serial-field serial-field-grow">
                     <span class="serial-field-key" data-i18n="serialPort">Port</span>
                     <select class="serial-select" id="serial-port"></select>
                   </label>
+                  <button class="btn btn-primary small" id="serial-toggle" data-i18n="serialStart">Start</button>
+                </div>
+                <div class="serial-toolbar serial-toolbar-params">
                   <label class="serial-field">
                     <span class="serial-field-key" data-i18n="serialBaud">Baud</span>
                     <select class="serial-select" id="serial-baud"></select>
+                  </label>
+                  <label class="serial-field">
+                    <span class="serial-field-key" data-i18n="serialDataBits">Data bits</span>
+                    <select class="serial-select" id="serial-data-bits">
+                      <option value="5">5</option>
+                      <option value="6">6</option>
+                      <option value="7">7</option>
+                      <option value="8">8</option>
+                    </select>
+                  </label>
+                  <label class="serial-field">
+                    <span class="serial-field-key" data-i18n="serialStopBits">Stop bits</span>
+                    <select class="serial-select" id="serial-stop-bits">
+                      <option value="1">1</option>
+                      <option value="1.5">1.5</option>
+                      <option value="2">2</option>
+                    </select>
+                  </label>
+                  <label class="serial-field">
+                    <span class="serial-field-key" data-i18n="serialParity">Parity</span>
+                    <select class="serial-select" id="serial-parity">
+                      <option value="none" data-i18n="serialParityNone">None</option>
+                      <option value="even" data-i18n="serialParityEven">Even</option>
+                      <option value="odd" data-i18n="serialParityOdd">Odd</option>
+                      <option value="mark" data-i18n="serialParityMark">Mark</option>
+                      <option value="space" data-i18n="serialParitySpace">Space</option>
+                    </select>
                   </label>
                   <label class="serial-field">
                     <span class="serial-field-key" data-i18n="serialEncoding">Encoding</span>
@@ -604,8 +634,6 @@
                       <option value="gbk">GBK</option>
                     </select>
                   </label>
-                  <span class="serial-spacer"></span>
-                  <button class="btn btn-primary small" id="serial-toggle" data-i18n="serialStart">Start</button>
                 </div>
                 <div class="serial-toolbar serial-toolbar-controls">
                   <div class="serial-filter" id="serial-filter" role="radiogroup" aria-label="Filter">
@@ -632,12 +660,17 @@
                     <span data-i18n="serialFollowLabel">Follow</span>
                   </button>
                 </div>
-                <div class="serial-status-row">
+                <div class="serial-status-row" id="serial-status-row">
+                  <span class="serial-status-dot" aria-hidden="true"></span>
                   <span class="serial-status" id="serial-status"></span>
-                  <span class="serial-spacer"></span>
                   <span class="serial-counters" id="serial-counters"></span>
                 </div>
-                <div class="serial-output" id="serial-output" tabindex="0"></div>
+                <div class="serial-stream">
+                  <p class="serial-empty" id="serial-empty" data-i18n="serialEmptyHint" hidden>
+                    No serial data yet. Open a port to start the monitor.
+                  </p>
+                  <div class="serial-output" id="serial-output" tabindex="0"></div>
+                </div>
                 <div class="serial-send-area">
                   <div class="serial-send-options">
                     <button type="button" class="serial-line-btn" id="serial-dtr" data-i18n-title="serialDtr" aria-pressed="false">DTR</button>

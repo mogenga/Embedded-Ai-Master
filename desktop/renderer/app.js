@@ -217,6 +217,14 @@ const state = {
      */
     selectedPort: "",
     selectedBaud: 0,
+    /**
+     * Frame format in force on the open port. The host is the authority: these
+     * are copied from `serial_state` / `serial_snapshot`, never inferred here.
+     * A closed port keeps `selectedLine` instead, the same division as
+     * `baud` / `selectedBaud`.
+     */
+    line: { dataBits: 8, stopBits: 1, parity: "none" },
+    selectedLine: { dataBits: 8, stopBits: 1, parity: "none" },
     /** Pausing stops DOM updates; data keeps arriving in the host's ring. */
     paused: false,
     pausedBacklog: 0,
@@ -387,6 +395,7 @@ function applyLocale(locale, { announce = false } = {}) {
   if (!workbench.hidden && state.pane === "serial") {
     fillSerialControls();
     renderSerialStatus();
+    renderSerialEmpty();
   }
   // The evidence filter's count and its empty note are derived text with no
   // `data-i18n` to sweep; the note's sentence was repainted above, and the
@@ -3804,6 +3813,7 @@ function handleEvent(message) {
         const select = $("serial-encoding");
         if (select && select.value !== message.encoding) select.value = message.encoding;
       }
+      applySerialLineParams(message);
       // A `reconfigured` snapshot accompanies a codec or baud change on a live
       // session: keep the transcript, only sync the controls.
       if (message.mode !== "reconfigured") {
@@ -3830,6 +3840,7 @@ function handleEvent(message) {
         }
         state.serial.pausedBacklog += (message.lines ?? []).length;
         renderSerialStatus();
+        renderSerialEmpty();
       } else {
         appendSerialLines(message.lines ?? []);
       }
@@ -3856,6 +3867,7 @@ function handleEvent(message) {
       state.serial.filtered = 0;
       $("serial-output").innerHTML = "";
       renderSerialStatus();
+      renderSerialEmpty();
       break;
 
     case "serial_ports":
@@ -5133,6 +5145,69 @@ function renderDiff() {
 
 const SERIAL_BAUDS = [9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600];
 const SERIAL_MAX_LINES = 4000;
+/** Parity letter for the framing token (`8N1`), the way datasheets write it. */
+const SERIAL_PARITY_LETTERS = { none: "N", even: "E", odd: "O", mark: "M", space: "S" };
+
+/**
+ * The frame format as a datasheet token: data bits + parity letter + stop bits.
+ *
+ * Pure and exported by name so the test can assert `8N1` / `7E2` / `8N1.5`
+ * without a DOM. A 1.5 stop bit is written as-is — `81.5N1` would be ambiguous.
+ */
+function serialFraming(serial) {
+  const dataBits = serial?.line?.dataBits ?? 8;
+  const stopBits = serial?.line?.stopBits ?? 1;
+  const parity = SERIAL_PARITY_LETTERS[serial?.line?.parity] ?? "N";
+  return `${dataBits}${parity}${stopBits}`;
+}
+
+const SERIAL_DATA_BITS = new Set(["5", "6", "7", "8"]);
+const SERIAL_STOP_BITS = new Set(["1", "1.5", "2"]);
+const SERIAL_PARITIES = new Set(["none", "even", "odd", "mark", "space"]);
+
+/**
+ * The codec as the status line names it: the same labels the dropdown shows,
+ * so `auto` is the localised word, not a protocol value.
+ */
+function serialDisplayEncoding() {
+  const encoding = state.serial.encoding;
+  if (!encoding || encoding === "auto") return t.serialEncodingAuto;
+  if (encoding === "gbk") return "GBK";
+  return "UTF-8";
+}
+
+/** Copy a host-reported frame format into state and the three selects. */
+function applySerialLineParams(message) {
+  const serial = state.serial;
+  if (SERIAL_DATA_BITS.has(String(message.dataBits))) serial.line.dataBits = Number(message.dataBits);
+  if (SERIAL_STOP_BITS.has(String(message.stopBits))) serial.line.stopBits = Number(message.stopBits);
+  if (SERIAL_PARITIES.has(message.parity)) serial.line.parity = message.parity;
+  if ("dataBits" in message || "stopBits" in message || "parity" in message) {
+    // A report from the host describes the port in force, so it is also what
+    // the closed-port pick should become when the port later closes.
+    serial.selectedLine = { ...serial.line };
+  }
+  for (const [id, value] of [
+    ["serial-data-bits", String(serial.line.dataBits)],
+    ["serial-stop-bits", String(serial.line.stopBits)],
+    ["serial-parity", serial.line.parity],
+  ]) {
+    const select = $(id);
+    if (select && select.value !== value) select.value = value;
+  }
+}
+
+/** Read the three selects; a value outside the sets falls back to the default. */
+function serialLineSelection() {
+  const dataBits = $("serial-data-bits")?.value ?? "8";
+  const stopBits = $("serial-stop-bits")?.value ?? "1";
+  const parity = $("serial-parity")?.value ?? "none";
+  return {
+    dataBits: SERIAL_DATA_BITS.has(dataBits) ? Number(dataBits) : 8,
+    stopBits: SERIAL_STOP_BITS.has(stopBits) ? Number(stopBits) : 1,
+    parity: SERIAL_PARITIES.has(parity) ? parity : "none",
+  };
+}
 
 function openSerialPane() {
   fillSerialControls();
@@ -5190,21 +5265,44 @@ function fillSerialControls() {
   // disabling it here made a supported operation unreachable (OPT-37 ②).
   portSelect.disabled = state.serial.open;
   baudSelect.disabled = false;
+  // The frame-format selects are never disabled: while closed they hold the
+  // pick for the next open (like `selectedBaud`), and while open a change is a
+  // live re-open with the new parameters.
+  const line = state.serial.open ? state.serial.line : state.serial.selectedLine;
+  for (const [id, value] of [
+    ["serial-data-bits", String(line.dataBits)],
+    ["serial-stop-bits", String(line.stopBits)],
+    ["serial-parity", line.parity],
+  ]) {
+    const select = $(id);
+    if (select && select.value !== value) select.value = value;
+  }
   $("serial-toggle").textContent = state.serial.open ? t.serialStop : t.serialStart;
   $("serial-toggle").classList.toggle("btn-primary", !state.serial.open);
   renderSerialStatus();
+  // Opening the pane is one of the moments the empty note can become stale
+  // (a closed pane keeps no transcript from a previous port), so paint it here
+  // as well as in the line-rendering paths.
+  renderSerialEmpty();
 }
 
 function renderSerialStatus() {
   const status = $("serial-status");
+  const row = $("serial-status-row");
   const serial = state.serial;
   const parts = [];
   if (serial.open) {
-    parts.push(`${t.serialConnected} · ${serial.port} · ${serial.baud}`);
+    // Framing rides in the status line so the operator can check at a glance
+    // that the wire format is the one the firmware expects.
+    parts.push(`${t.serialConnected} · ${serial.port} · ${serialFraming(serial)} · ${serialDisplayEncoding()}`);
     status.className = "serial-status live";
+    row?.classList.remove("bad");
+    row?.classList.add("live");
   } else {
     parts.push(t.serialDisconnected);
     status.className = serial.lastError ? "serial-status bad" : "serial-status";
+    row?.classList.remove("live");
+    row?.classList.toggle("bad", Boolean(serial.lastError));
   }
   if (serial.lastError) parts.push(serial.lastError);
   if (serial.paused) {
@@ -5235,6 +5333,17 @@ function renderSerialStatus() {
   const reason = serial.open ? "" : t.serialSendDisabledHint;
   send.title = reason;
   input.title = reason;
+}
+
+/**
+ * The empty-note rule: shown only when the pane has neither a connection nor
+ * a line to show. A connected pane with an empty transcript is just empty
+ * space — the monitor is running and there is simply nothing on the wire yet.
+ */
+function renderSerialEmpty() {
+  const note = $("serial-empty");
+  if (!note) return;
+  note.hidden = state.serial.open || state.serial.lines.length > 0;
 }
 
 /** One row per line; `serial_text` keeps the message, the rest is gutter. */
@@ -5321,6 +5430,7 @@ function appendSerialLines(lines) {
   while (output.childElementCount > SERIAL_MAX_LINES) output.firstElementChild?.remove();
   if (serial.follow && pinned) output.scrollTop = output.scrollHeight;
   renderSerialStatus();
+  renderSerialEmpty();
 }
 
 /** Rebuild the visible rows from the ring: used after a filter or a resume. */
@@ -5339,6 +5449,7 @@ function rerenderSerialLines() {
   output.appendChild(fragment);
   if (state.serial.follow) output.scrollTop = output.scrollHeight;
   renderSerialStatus();
+  renderSerialEmpty();
 }
 
 function setSerialState(message) {
@@ -5354,6 +5465,7 @@ function setSerialState(message) {
     const select = $("serial-encoding");
     if (select && select.value !== message.encoding) select.value = message.encoding;
   }
+  applySerialLineParams(message);
   if (message.error) serial.lastError = message.error;
   else if (serial.open) serial.lastError = "";
   if (!serial.open) {
@@ -5377,6 +5489,7 @@ function setSerialState(message) {
   }
   fillSerialControls();
   renderSerialStatus();
+  renderSerialEmpty();
 }
 
 $("serial-toggle").addEventListener("click", () => {
@@ -5389,12 +5502,25 @@ $("serial-toggle").addEventListener("click", () => {
   if (!port) return;
   const baud = Number($("serial-baud").value) || 115200;
   const encoding = $("serial-encoding")?.value || "auto";
+  const line = serialLineSelection();
   state.serial.port = port;
   state.serial.baud = baud;
   state.serial.selectedPort = port;
   state.serial.selectedBaud = baud;
   state.serial.encoding = encoding;
-  api.send({ cmd: "serialOpen", port, baud, encoding });
+  // The format the user picked is what the port will actually run; the host
+  // confirms it back in `serial_state`, so this is a local prediction only.
+  state.serial.line = { ...line };
+  state.serial.selectedLine = { ...line };
+  api.send({
+    cmd: "serialOpen",
+    port,
+    baud,
+    encoding,
+    dataBits: line.dataBits,
+    stopBits: line.stopBits,
+    parity: line.parity,
+  });
 });
 
 $("serial-pause").addEventListener("click", () => {
@@ -5420,6 +5546,7 @@ $("serial-clear").addEventListener("click", () => {
     $("serial-output").innerHTML = "";
     api.send({ cmd: "serialClear", port: state.serial.port ?? undefined });
     renderSerialStatus();
+    renderSerialEmpty();
   });
 });
 
@@ -5484,6 +5611,7 @@ $("serial-port").addEventListener("change", () => {
   // silently snap back to the first port.
   state.serial.selectedPort = $("serial-port").value;
   state.serial.selectedBaud = Number($("serial-baud").value) || 115200;
+  state.serial.selectedLine = serialLineSelection();
 });
 
 $("serial-baud").addEventListener("change", () => {
@@ -5502,6 +5630,27 @@ $("serial-encoding")?.addEventListener("change", (event) => {
   state.serial.encoding = encoding;
   if (state.serial.open) api.send({ cmd: "serialEncoding", encoding });
 });
+
+/**
+ * A frame-format change. Closed, it is only the pick for the next open; open,
+ * the host cannot change these in place, so it closes and re-opens the port
+ * with the new format (the user accepted the DTR reset). The renderer sends one
+ * `serialLineParams` and the host answers with `serial_state{mode:
+ * "reconfigured"}`, which keeps the transcript.
+ */
+function serialLineParamsChanged() {
+  const line = serialLineSelection();
+  state.serial.selectedLine = { ...line };
+  if (!state.serial.open) return;
+  const port = state.serial.port;
+  if (!port) return;
+  state.serial.line = { ...line };
+  api.send({ cmd: "serialLineParams", port, dataBits: line.dataBits, stopBits: line.stopBits, parity: line.parity });
+}
+
+$("serial-data-bits").addEventListener("change", serialLineParamsChanged);
+$("serial-stop-bits").addEventListener("change", serialLineParamsChanged);
+$("serial-parity").addEventListener("change", serialLineParamsChanged);
 
 /* ---------- serial send ---------- */
 
