@@ -1888,13 +1888,23 @@
 /* ---------- toolchain packs ---------- */
 
 /* 本机检测到的工具链：一行一个工具，左边一个状态点。
-   用 pack-row 的节奏，但更矮 —— 这一页可能有 23 行，太重会变成表格墙。 */
+   用 pack-row 的节奏，但更矮 —— 这一页可能有 23 行，太重会变成表格墙。
+
+   四列（点、主体、来源、按钮）而不是 flex + margin-top 猜像素：来源与按钮
+   都是行内居中的独立列，它们的中线由布局给出，不随标题/path 的行数漂移。 */
 .tc-row {
-  display: flex;
-  align-items: flex-start;
+  display: grid;
+  /* 没有来源、也没有安装按钮的行只用两列：空的 auto 轨道仍会吃掉一个
+     column-gap，右侧就会多出说不出来的空隙。 */
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
   gap: 10px;
   padding: 9px 14px;
   border-bottom: 1px solid var(--border);
+}
+
+.tc-row:has(.tc-source, .tc-install) {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
 }
 
 .tc-row:last-child {
@@ -1908,7 +1918,6 @@
 .tc-dot {
   width: 7px;
   height: 7px;
-  margin-top: 6px;
   border-radius: 50%;
   flex-shrink: 0;
   background: var(--text-faint);
@@ -1942,7 +1951,7 @@
   font-size: var(--text-xs);
   color: var(--text-faint);
   flex-shrink: 0;
-  margin-top: 2px;
+  justify-self: end;
 }
 
 .tc-count {
@@ -1994,7 +2003,21 @@
 /* "怎么装"紧挨着"未安装"，而不是要滚到页尾再自己对名字。 */
 .tc-install {
   flex-shrink: 0;
-  margin-top: 2px;
+  justify-self: end;
+}
+
+/* "已经装了一个托管副本"和"本机 PATH 上本来就有同名工具"是两件事，后者
+   要能一眼看出来。中性底色 + 既有令牌，不加颜色：它说明事实，不是警告。 */
+.pack-presence {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-hover);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  white-space: nowrap;
 }
 
 /* 高级区：页面底部的折叠块，装包流程之外的一切都住在这里。 */

@@ -52,6 +52,11 @@ export const settingsStrings = {
     tcAdvanced: "Advanced",
     tcSearched: "Searched {n} folders",
     tcSource: { path: "PATH", "install-root": "install folder", pack: "pack" },
+    // "Already on this machine" chips on the toolchain list. The install button
+    // stays: the pack is a pinned copy, not a repair of a missing tool.
+    packPresent: "Already on this machine: {source}",
+    packPresentSome: "Already on this machine: {list}",
+    packPresentItem: "{kind} ({source})",
     packEmptyTitle: "No toolchain packs installed",
     packEmptyBody: "The agent uses a toolchain already on this machine. Installing a pack makes an exact, verified version available without changing your PATH.",
     packAvailable: "Available",
@@ -60,6 +65,11 @@ export const settingsStrings = {
     packNonePending: "More toolchains are listed for a future release; they appear here once their downloads have been checksummed and tested.",
     packNoneInstalled: "Every available toolchain is already installed.",
     packInstall: "Install",
+    // Shown instead of the primary Install when the machine already has the
+    // toolchain: a managed copy is a pinned version, not a repair, and it never
+    // changes PATH. Keil builds prefer it; a shell only falls back to it.
+    packInstallManaged: "Install managed copy",
+    packInstallManagedHint: "A verified, pinned version kept inside the app; your PATH is never changed. Keil builds and flashes prefer it; in the shell and background terminal it is only used when PATH has nothing of that name.",
     packRemove: "Remove",
     packRemoveConfirm: "Remove pack \"{name}\"? You would have to download it again to use it.",
     packVerify: "Verify",
@@ -574,12 +584,20 @@ export const settingsStrings = {
     tcAdvanced: "高级",
     tcSearched: "已搜索 {n} 个目录",
     tcSource: { path: "PATH", "install-root": "安装目录", pack: "pack" },
+    packPresent: "本机已有：{source}",
+    packPresentSome: "本机已有：{list}",
+    packPresentItem: "{kind}（{source}）",
     packEmptyTitle: "还没有安装工具链包",
     packEmptyBody: "Agent 目前使用这台机器上已有的工具链。安装一个包会在不改动你 PATH 的前提下，提供一个确切且经过校验的版本。",
     packAvailable: "可安装",
     packNonePending: "还有更多工具链将随版本发布；下载地址完成校验和实测后才会出现在这里。",
     packNoneInstalled: "所有可安装的工具链都已装好。",
     packInstall: "安装",
+    // 本机已有该工具链时替代主按钮：托管副本是钉死版本，不改 PATH，也不是
+    // 「修复缺失」。Keil 构建/烧录优先用它；shell 与后台终端只在 PATH 上没有
+    // 同名工具时兜底（追加在 PATH 末尾，不覆盖项目自己的工具链）。
+    packInstallManaged: "安装托管副本",
+    packInstallManagedHint: "保存在应用内的、经过校验的固定版本；不会改动你的 PATH。Keil 构建与烧录会优先使用它；在 shell 与后台终端里，只有 PATH 上找不到同名工具时才会用到它。",
     packRemove: "移除",
     packRemoveConfirm: "移除工具链包「{name}」？之后使用需要重新下载。",
     packVerify: "校验",

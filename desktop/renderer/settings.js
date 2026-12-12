@@ -156,6 +156,38 @@ export function probeAnswer(message) {
   };
 }
 
+/**
+ * Which of a catalog entry's `provides` this machine already has.
+ *
+ * The Tools page lists *installable* packs even when an older copy of the same
+ * toolchain is on PATH: the app's pack is a pinned, verified copy, so wanting
+ * it is not evidence the machine lacks the tool. But the row has to say that
+ * the tool is already here, or "Installed" reads as if nothing on this machine
+ * could compile (the very complaint that produced this function).
+ *
+ * Pure and exported so a Node test can exercise it without a DOM. `detected`
+ * is the host's `packs.detected`, and `null` there means detection did not run
+ * — not "nothing found", which is why an absent payload yields no rows.
+ *
+ * `all` is true only when every provided kind was found. A partial hit names
+ * the kinds instead, because "cmake is here" does not answer "is gcc-arm here".
+ *
+ * @param {string[]} provides catalog `provides` kinds (or a pack manifest's)
+ * @param {{tools?: {kind: string, source?: string}[]} | null} detected
+ * @returns {{detected: {kind: string, source: string}[], all: boolean}}
+ */
+export function packPresence(provides, detected) {
+  const kinds = Array.isArray(provides) ? provides.filter((kind) => typeof kind === "string" && kind !== "") : [];
+  const tools = Array.isArray(detected?.tools) ? detected.tools : [];
+  const found = [];
+  for (const tool of tools) {
+    if (!tool || !kinds.includes(tool.kind)) continue;
+    if (found.some((entry) => entry.kind === tool.kind)) continue;
+    found.push({ kind: tool.kind, source: typeof tool.source === "string" ? tool.source : "" });
+  }
+  return { detected: found, all: kinds.length > 0 && kinds.every((kind) => found.some((entry) => entry.kind === kind)) };
+}
+
 export function createSettings(deps) {
   const { state, $, api, formatTokens, setTheme, setDensity, setMode, applyLocale, openModal, closeModal, getT, applyCodeFont, confirmAction } = deps;
   // `t` is rebound on every locale change, so every read goes through getT().
@@ -4465,6 +4497,35 @@ function buildToolsPage() {
     return first.length > 24 ? `${first.slice(0, 24)}…` : first;
   };
 
+  /**
+   * The "already here" chip under a row title, or null.
+   *
+   * `provides` is the catalog entry's / pack manifest's list of kinds. The
+   * sources are worded with `tcSource`, the same table the detected rows use,
+   * so PATH means the same thing in both places. `detected` is `null` until
+   * the host's `packs` message arrives; the chip stays absent rather than
+   * claiming "not here" on no evidence.
+   */
+  const presenceChip = (provides, { excludePack = false } = {}) => {
+    const presence = packPresence(provides, state.packState?.detected ?? null);
+    const found = excludePack ? presence.detected.filter((entry) => entry.source !== "pack") : presence.detected;
+    if (found.length === 0) return null;
+    const sourceLabel = (source) => s.tcSource?.[source] ?? source;
+    // "Already on this machine: PATH" when every kind is accounted for; a
+    // partial hit names what it found, because "cmake is here" is not an
+    // answer to "is gcc-arm here".
+    const all = presence.all && found.length === presence.detected.length;
+    const text = all
+      ? s.packPresent.replace("{source}", [...new Set(found.map((entry) => sourceLabel(entry.source)))].join(" / "))
+      : s.packPresentSome.replace(
+          "{list}",
+          found
+            .map((entry) => s.packPresentItem.replace("{kind}", infoFor(entry.kind).label).replace("{source}", sourceLabel(entry.source)))
+            .join(" / "),
+        );
+    return el("span", "pack-presence", text);
+  };
+
   /** A catalog entry that would satisfy `kind` and is not installed yet. */
   const availableEntryFor = (kind) => {
     const installed = new Set((state.packState?.packs ?? []).map((pack) => pack.manifest.id));
@@ -4605,6 +4666,12 @@ function buildToolsPage() {
       const title = el("div", "pack-title");
       title.appendChild(el("strong", "", pack.manifest.name));
       title.appendChild(el("span", "pack-version", pack.manifest.version));
+      // A pack is the highest-priority search path, so detection normally says
+      // `pack` for exactly these tools. When it says something else (an older
+      // PATH copy, or the install folder), that is the answer to "why does the
+      // detected version differ from the one listed here?".
+      const chip = presenceChip(pack.manifest.provides, { excludePack: true });
+      if (chip) title.appendChild(chip);
       if (pack.status === "broken") title.appendChild(el("span", "mcp-scope disabled", s.packBroken));
       main.appendChild(title);
 
@@ -4671,13 +4738,27 @@ function buildToolsPage() {
       const title = el("div", "pack-title");
       title.appendChild(el("strong", "", entry.name));
       title.appendChild(el("span", "pack-version", entry.version));
+      // The row is "available" because this pinned version is not installed,
+      // not because the toolchain is absent. Say which case this machine is in.
+      const chip = presenceChip(entry.provides);
+      if (chip) title.appendChild(chip);
       main.appendChild(title);
       main.appendChild(el("div", "pack-meta", `${formatBytes(entry.downloadBytes)} · ${entry.provides.join(", ")}`));
 
       const actions = el("div", "pack-actions");
-      const installPrimary = sButton(s.packInstall, () => api.send({ cmd: "installPack", id: entry.id }), { primary: true });
-      installPrimary.dataset.packAction = "install";
-      actions.appendChild(installPrimary);
+      // A chip means the machine already has this toolchain — on PATH or in an
+      // install folder. The pack is still not a repair of a missing tool: it is
+      // a pinned, checksummed copy (Keil builds prefer it; a shell only falls
+      // back to it), and it never touches PATH. So the button stays, demoted to
+      // a quiet "install managed copy" with that reason in its tooltip; the
+      // primary button would read as "you need this", which is exactly what the
+      // chip says is untrue.
+      const install = chip
+        ? sButton(s.packInstallManaged, () => api.send({ cmd: "installPack", id: entry.id }), { quiet: true })
+        : sButton(s.packInstall, () => api.send({ cmd: "installPack", id: entry.id }), { primary: true });
+      if (chip) install.title = s.packInstallManagedHint;
+      install.dataset.packAction = "install";
+      actions.appendChild(install);
       row.append(main, actions);
       list.appendChild(row);
     }
