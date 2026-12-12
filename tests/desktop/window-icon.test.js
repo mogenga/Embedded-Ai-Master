@@ -91,27 +91,62 @@ describe("窗口 / 任务栏图标", () => {
 });
 
 /**
- * 运行时 AppUserModelID 必须与 `build.appId` 逐字相同（2026-11-09）。
+ * 运行时 AppUserModelID 按形态分工（2026-11-09 起因，2026-12-12 条件化）。
  *
  * 这一条守的是一个**只看代码看不出来**的缺陷：任务栏按钮的图标不读窗口
  * `icon`，它按运行时 AUMID 去找认领该 AUMID 的快捷方式，再用那个快捷方式的
- * 目标 exe 的图标。当时 `main.js` 写的是 `com.embedded-ai.master`，而
- * `package.json` 的 `appId` 是 `com.embedded-ai-master.app`——两个值不一致，
- * 前者还被本机一个指向 `electron.exe` 的开发期快捷方式认领，于是任务栏画的是
- * Electron 的原子。窗口图标与 exe 资源当时**都是对的**，所以怎么查图标文件都
+ * 目标 exe 的图标。窗口图标与 exe 资源当时**都是对的**，所以怎么查图标文件都
  * 查不出来。
  *
- * 安装器用 `${APP_ID}`（= `build.appId`）给快捷方式设 AUMID。两边一致，快捷方式
- * 才会指向本应用的 exe；不一致时 shell 要么找到别人的快捷方式，要么谁都找不到
- * 而回退。断言的是**两个值是同一个字符串**，不是其中某个具体写法——将来改
- * appId 只需要改一处，这条会替你把 main.js 一起拽过去。
+ * 两个形态的分工：
+ *
+ *   - **打包形态**必须用 `build.appId` 本身。安装器用 `${APP_ID}` 给快捷方式设
+ *     AUMID，快捷方式指向已安装的 exe、图标正确，两边一致才会对上。
+ *   - **开发形态**不能复用 appId。开发形态跑的就是 `electron.exe`，而本机
+ *     `开始菜单\程序\Electron.lnk`（2026-10-22 开发期遗留）认领的正是 appId；
+ *     一旦开发形态也用 appId，任务栏就再次画成 Electron 原子。开发形态改用
+ *     appId 后面接 `.dev` 的串——没有任何快捷方式认领它，shell 回落窗口图标
+ *     （`renderer/assets/app.ico`）。
+ *
+ * 所以断言三件事：打包分支那个常量逐字等于 `build.appId`；开发分支那个常量以
+ * `appId + "."` 开头且不等于 appId；`setAppUserModelId` 仍在 `whenReady` 内、
+ * 第一个窗口之前调用（窗口创建后设 AUMID，Windows 已按旧值给按钮分了组）。
  */
-describe("运行时 AUMID 与 appId 一致（任务栏图标按它选图标）", () => {
-  it("main.js 里的 setAppUserModelId 参数等于 package.json 的 build.appId", () => {
-    const source = readMain();
-    const match = source.match(/app\.setAppUserModelId\(\s*"([^"]+)"\s*\)/);
-    expect(match, "main.js 里应当有一句 app.setAppUserModelId(\"…\")").not.toBeNull();
-    expect(match[1], "运行时 AUMID 与 build.appId 不一致").toBe(readPkg().build.appId);
+describe("运行时 AUMID 按形态分工（任务栏图标按它选图标）", () => {
+  /** 从源码里取一个模块级 `const NAME = "…";` 的值。 */
+  function constantValue(source, name) {
+    const match = source.match(new RegExp(`const ${name} = "([^"]+)";`));
+    expect(match, `main.js 应当声明 const ${name} = "…"`).not.toBeNull();
+    return match[1];
+  }
+
+  /** `const NAME = app.isPackaged ? A : B;` 的两个分支名。 */
+  function aumidBranches(source) {
+    const match = source.match(/const \w+ = app\.isPackaged \? (\w+) : (\w+);/);
+    expect(
+      match,
+      "main.js 里应当按 app.isPackaged 在两个 AUMID 常量间选择",
+    ).not.toBeNull();
+    return { packaged: match[1], dev: match[2] };
+  }
+
+  it("打包分支的 AUMID 等于 package.json 的 build.appId", () => {
+    const branches = aumidBranches(readMain());
+    expect(
+      constantValue(readMain(), branches.packaged),
+      "打包形态的 AUMID 与 build.appId 不一致——安装器的快捷方式会对不上",
+    ).toBe(readPkg().build.appId);
+  });
+
+  it("开发分支的 AUMID 以 appId + '.' 开头且不等于 appId", () => {
+    const appId = readPkg().build.appId;
+    const branches = aumidBranches(readMain());
+    const dev = constantValue(readMain(), branches.dev);
+    // 等于 appId 时会被开发期遗留的 `Electron.lnk` 认领，任务栏回到原子图标。
+    expect(dev, "开发形态不能复用 appId——遗留快捷方式会认领它").not.toBe(appId);
+    expect(dev, "开发形态的 AUMID 应当是 appId 加子串（.dev）").toMatch(
+      new RegExp(`^${appId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.`),
+    );
   });
 
   it("AUMID 在 whenReady 内、第一个窗口创建之前设置", () => {

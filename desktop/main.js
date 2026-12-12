@@ -703,24 +703,47 @@ app.on("second-instance", () => {
   win.focus();
 });
 
+/**
+ * Windows AppUserModelID —— 任务栏按钮的「身份」。
+ *
+ * **打包形态的 `AUMID` 必须与 `package.json` 的 `build.appId` 逐字相同**，
+ * 原因是一段 2026-11-09 查出来的因果链：任务栏按钮的图标**不取自窗口 `icon`**
+ * （窗口图标用 `WM_GETICON` 读出来是对的，exe 的 RT_GROUP_ICON 也是对的），
+ * 它按运行时 AUMID 去找「认领这个 AUMID 的快捷方式」，再用**那个快捷方式的目标
+ * exe** 的图标。安装器用 `${APP_ID}`（= `build.appId`）给快捷方式设 AUMID，
+ * 快捷方式指向已安装的 exe、图标正确，所以打包形态用 appId 就行。
+ * 改动前这里是 `"com.embedded-ai.master"`（与 appId 不同），正好撞上本机一个
+ * 开发期建的 `开始菜单\程序\Electron.lnk`（指向仓库里的 `electron.exe`），
+ * 于是 shell 拿 electron.exe 的原子图标画了我们的按钮。装好的旧版本不会因为
+ * 这一行自动变好，要重新出包。
+ *
+ * **开发形态不能复用 `AUMID`**（2026-12-12）：开发形态实际运行的 exe 就是
+ * `electron.exe`，而那个遗留的 `Electron.lnk` 认领的正是 appId——只要 AUMID
+ * 还是 appId，任务栏就再次画原子。换成没有任何快捷方式认领的 `AUMID_DEV`，
+ * shell 找不到认领者，就回落到窗口 `icon`（`renderer/assets/app.ico`，实测
+ * 正确）。对照实验：同一个 electron.exe、同一个图标路径，只换 AUMID，
+ * appId → 原子，`.dev` → 本应用图标。
+ *
+ * 不要在开发形态下用 `shell.writeShortcutLink` 造一个带图标的认领快捷方式：
+ * 实验证明不需要（快捷方式带图标时 shell 改用它的图标，行为不受此分支影响），
+ * 而且那是往用户开始菜单里写一份多余的状态。**改这里之前先读
+ * `tests/desktop/window-icon.test.js`**——它钉着两个串的分工，以及「开发串
+ * 一旦被遗留在开始菜单的快捷方式认领，原子图标会再次出现」。
+ */
+const AUMID = "com.embedded-ai-master.app";
+const AUMID_DEV = "com.embedded-ai-master.app.dev";
+/**
+ * 按形态选好的 AUMID，在模块作用域定一次（`app.isPackaged` 在 ready 前就可读，
+ * `startCwd` 也是这么用的）。放在这里而不是 `whenReady` 回调里：回调里只留
+ * 「设置」这一件事，免得托盘是否创建那条断言被一个无关的形态分支绊住。
+ */
+const appUserModelId = app.isPackaged ? AUMID : AUMID_DEV;
+
 app.whenReady().then(() => {
   if (!app.hasSingleInstanceLock()) return;
-  // Windows 任务栏归属。
-  //
-  // **这个字符串必须与 `package.json` 的 `build.appId` 逐字相同**，原因是一段
-  // 2026-11-09 查出来的因果链：任务栏按钮的图标**不取自窗口 `icon`**（窗口图标
-  // 用 `WM_GETICON` 读出来是对的，exe 的 RT_GROUP_ICON 也是对的），它按运行时
-  // AUMID 去找「认领这个 AUMID 的快捷方式」，再用**那个快捷方式的目标 exe** 的
-  // 图标。本机有一个开发期建的 `开始菜单\程序\Electron.lnk`（指向仓库里的
-  // `electron.exe`，2026-10-22 创建），它的 AUMID 恰好就是这里原来写的
-  // `com.embedded-ai.master`——于是 shell 拿 electron.exe 的原子图标画了我们的
-  // 按钮。对照实验：同一个 electron.exe、同一个图标路径，只换 AUMID，
-  // 这个串 → 原子，一个没人认领的新串 → 本应用的图标。
-  //
-  // 改动前这里是 `"com.embedded-ai.master"`，与 appId `"com.embedded-ai-master.app"`
-  // 不是同一个值，而且正好撞上了那个开发期快捷方式。装好的旧版本不会因为这一行
-  // 自动变好，要重新出包。
-  if (process.platform === "win32") app.setAppUserModelId("com.embedded-ai-master.app");
+  // 打包形态用 appId（与安装器建的快捷方式对齐），开发形态用没人认领的
+  // `.dev` 串（让 shell 回落到窗口图标）。两个值的理由见上面常量注释。
+  if (process.platform === "win32") app.setAppUserModelId(appUserModelId);
   // Read before the first window exists: its `close` handler reads the value
   // synchronously, so a window created before the read would apply the default
   // to its first close even when the file says `quit`.
