@@ -44,7 +44,7 @@ import path from "node:path";
 function defaultPaths(home, workdir) {
   return {
     userConfigPath: path.join(home, "hooks.json"),
-    projectConfigPath: path.join(workdir, ".harness", "hooks.json"),
+    projectConfigPath: path.join(workdir, ".embedded", "hooks.json"),
   };
 }
 
