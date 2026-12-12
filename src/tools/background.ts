@@ -8,6 +8,7 @@ import type {
 } from "../session/types.js";
 import { resolveInWorkdir, ToolPathError } from "./path-safety.js";
 import { isProcessAlive, signalProcessTree } from "./process-tree.js";
+import { shellEnv } from "../packs/path-env.js";
 import { isDangerousCommand } from "./shell.js";
 import type { ToolCtx, ToolDef, ToolResult } from "./types.js";
 
@@ -448,7 +449,9 @@ export const terminalBgTool: ToolDef<TerminalBgInput> = {
       child = spawn(input.command, {
         shell: true,
         cwd,
-        env: process.env,
+        // Same environment as the foreground `shell` tool: pack `bin` dirs
+        // appended to PATH, so a build behaves identically in both tools.
+        env: shellEnv(),
         detached: process.platform !== "win32",
         stdio: ["ignore", "pipe", "pipe"],
       });

@@ -4,6 +4,7 @@ import path from "node:path";
 import { z } from "zod";
 import { resolveInWorkdir, ToolPathError } from "./path-safety.js";
 import { isProcessAlive, signalProcessTree } from "./process-tree.js";
+import { shellEnv } from "../packs/path-env.js";
 import type { ToolCtx, ToolDef, ToolResult } from "./types.js";
 
 export const shellInputSchema = z.object({
@@ -539,7 +540,9 @@ function runCommand(command: string, cwd: string, signal: AbortSignal): Promise<
       child = spawn(command, {
         shell: true,
         cwd,
-        env: process.env,
+        // Pack `bin` dirs are appended to PATH (never prepended): the project's
+        // own toolchain wins, the managed copy only fills what PATH lacks.
+        env: shellEnv(),
         detached: process.platform !== "win32",
       });
     } catch (error) {
