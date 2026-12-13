@@ -19,7 +19,7 @@
 - `docs/specs/system-prompt-design.md` — 系统提示词分节组装设计（六节，稳定性降序）。**只实现了 `environment` 一节**（P0 切片）；`base` / `tools` / `instructions` / `memory` 的措辞属产品决定，未定稿前不得凭空补写（D-221 的教训）。
 - `docs/ledgers/optimization-and-new-features.md` — 2026-11-06 的 44 项审计汇总。**§12 是当前有效的落地对照表**（16 项已落地 + 2 项部分 + 剩余项）；§§2–4 保留审计当时的位置与判断，不要当排期依据。
 - `docs/ledgers/deferred-issues.md` — 已知但暂不修的缺陷与覆盖缺口，含升级触发条件；改动前先查，避免重复发现。
-- `docs/ledgers/embedded-defects-todolist.md` — 嵌入式子系统的缺陷复查台账（T-xxx），与 D-xxx 分开编号；台账未结项只剩 T-035 与 T-040。**注意 T-035 台账写「待修」，但代码已改成赋值**（`desktop/renderer/app.js:3281`：`state.serial.dropped = message.dropped ?? …`，注释写明「assign, don't accumulate」，随 `dbb8226` 合入），缺的是把这条决定用断言钉住——不要因为台账写着「待修」就重复改一遍。
+- `docs/ledgers/embedded-defects-todolist.md` — 嵌入式子系统的缺陷复查台账（T-xxx），与 D-xxx 分开编号；**T-035 已于 2026-11-07 结项**（赋值修复 + `tests/desktop/serial-dropped.test.js` 钉住），未结项只剩 **T-040**（目标板 tab 部分解决，整 tab 去留待用户拍板）。
 - 领域 MCP 的设计与操作手册：`docs/operations/keil-headless.md`（Keil 接线、57 个调试动作、已知限制）、`docs/operations/datasheet-mcp.md`（PDF 检索与寄存器提取）、`docs/operations/serial-panel-spec.md`（串口助手，含事后结论）、`docs/operations/toolchain-packs.md`（包管理器不变量与权限语义）、`docs/operations/corpus-ota.md`（语料 OTA 契约，唯一契约源）。
 - 发布与签名：`docs/operations/release.md`（发布流程唯一操作手册）、`docs/operations/code-signing.md`。
 
@@ -29,7 +29,7 @@
 
 ## 常用命令（以 `package.json` 与 `README.md` 为准）
 
-- 测试：`npm test`（vitest run，不触网，约 **4650 例** / 60–130 s）、`npm run coverage`（`lines ≥ 85%`，当前实测 90.21%）、`npm run test:desktop`（协议层与宿主）、`npm run test:mcp`（领域层）。
+- 测试：`npm test`（vitest run，不触网，约 **4711 例** / 60–130 s）、`npm run coverage`（`lines ≥ 85%`，当前实测 90.21%）、`npm run test:desktop`（协议层与宿主）、`npm run test:mcp`（领域层）。
 - **覆盖率口径**：`src/**` + `mcp-servers/{kb,datasheet,probe}/**`，排除 `**/tests/**`。`keil` / `serial` / `embedded` **刻意不纳入**——剩余路径必须连真实 uVision（UVSOCK 4823）或真实 COM 口，纳入只能靠豁免或造假。**不纳入 ≠ 已验证**：这两块仍由 D-157 的真机验证跟踪。理由与实测数字见 `vitest.config.ts` 的 `coverage` 注释。
 - 静态检查：`npm run typecheck`；`npm run check:js`（`desktop/` 与 `scripts/` 的 JS 语法，补 `tsc` 的盲区）；`npm run check:docs`（markdown 本地链接与 `<img src>`，移动/改名文档后必跑）；`npm run check:ledgers`（台账内部自洽）。**`npm run lint` 等同 `tsc --noEmit`**（D-006），不是独立检查。
 - **完整验证：`npm run verify`** —— typecheck + check:js + check:docs + check:ledgers + test 一次跑完。交付前用它，而不是只跑 `npm test`。

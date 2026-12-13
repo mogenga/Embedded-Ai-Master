@@ -1,6 +1,6 @@
 # 页面优化 Todolist
 
-> 分支：`feat/page-optimization`。设计稿：`docs/superpowers/specs/2026-11-04-page-optimization-design.md`。
+> 分支：`feat/page-optimization`。设计稿：`docs/archive/page-optimization-design.md`。
 > 过程记录：`dev-notes/页面优化.md`。
 
 ## 1. 本轮不做、需要单独立项

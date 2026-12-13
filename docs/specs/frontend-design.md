@@ -484,7 +484,12 @@ prometheus.workbenchWidth  workbenchPane
   - **静止态无边框、无底色**（2026-11-04）：`.mode-picker` 与 `.chip-button`（模型、推理档）统一成同一套——静止时是纯文本 + chevron、`--text-secondary`，hover / `[aria-expanded="true"]` 才浮出 `--surface` 底并转 `--text`。三个带框的胶囊并排曾把控件行变成一面边框墙；padding / 圆角 / 行高都没动，所以静止与 hover 之间盒子不变、行不会跳。`chip-button` 不声明 border（裸 `button` 的 `border: none` 生效），与 `.mode-picker` 同盒模型。
 - **模式选择器 = 内核四个权限预设**：`diagnose` / `read-only` / `workspace-write` / `danger-full-access`（`app.js:1452`）。默认 `diagnose`。
 - 状态页签里的上下文按钮点击弹出 `usage-popover`：按输入 / 缓存 / 输出分段的色条 + 分类明细 + 输入/缓存/输出三格 + 本会话合计 + 会话成本（仅在配置了价格时出现）+ 清零按钮。**弹层内容与重画前逐项一致**，只换了触发点与锚定位置（现在向上开在页签右缘）。
-- **推理档不进模型行**：它是「这一轮怎么跑」而非「选哪个模型」的属性，搬进模型面板会造成浮层套浮层、`Tab` 语义冲突，并使 `Ctrl+E` 失去常驻显示位置。决定与理由见 `docs/superpowers/specs/2026-11-04-page-optimization-design.md` §6.3。
+- **推理档不进模型行**：它是「这一轮怎么跑」而非「选哪个模型」的属性。三条具体理由（2026-11-04 自我否决原方案时逐条核过）：
+  - **弹层套弹层**：模型面板本身是浮层，档位菜单也是浮层。`Escape` 现在关闭模型面板，套上第二层后必须定义「先关哪个」；而模型菜单把 `Tab` 当作关闭——行内出现可聚焦按钮后，`Tab` 要么够不到它（与「Tab 关闭」矛盾），要么被吞掉。
+  - **`Ctrl+E` 全局循环档位**：控件搬进只在菜单打开时存在的行里，`Ctrl+E` 就没有常驻的显示位置可以更新，用户按了快捷键看不到反馈。
+  - **`effortChoices` 是「当前选中模型」的单一事实**（宿主 `host.js` 的 `effortChoices`）。档位控件的可见性会因此依赖菜单打开状态，比现在多一个状态维度。
+
+  所以底栏顺序保持「模式 → 模型 → 推理档 → 发送」，`#effort-control` / `#effort-menu` 的 DOM、定位、`syncEffortControl()` 判据、`Ctrl+E` 行为不变。原始设计稿见 [`../archive/page-optimization-design.md`](../archive/page-optimization-design.md) §6.3（历史留档）。
 - **模型面板（2026-11-05 起按服务 / API Key 划分）**：412px 宽、`--radius-lg` 圆角、10px 内边距，左右两栏。
   - **左栏服务栏**只在模型来自**多个服务**时出现（单服务时整条消失，面板回到单列），是 `role="tablist"`。每一项 = **一张服务卡 / 一个 API Key**，不按厂商合并：两个 DeepSeek Key 的模型清单与凭据都不同，合成一行就说不清某个模型用的是哪个 Key。
     - 行内容 = 厂商图标（`vendor-marks.js` 的 `VENDOR_MARKS[row.vendor]`，16px、`fill: currentColor`）+ **显示名称**（`.model-rail-label`，最多两行，超长 `overflow-wrap: anywhere`）。没有已知厂商的服务回退到原来的两字母字标（`.model-rail-monogram`，`providerMark(row.id)` 现算），不编造图标。

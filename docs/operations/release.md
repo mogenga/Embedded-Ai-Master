@@ -5,7 +5,7 @@
 相关文档：
 
 - `docs/operations/code-signing.md` —— Windows 代码签名（证书从哪来、怎么配、怎么验）。
-- `docs/ledgers/deferred-issues.md` **D-212** —— 发布链路已跑通（`v0.1.0`–`v0.3.2` 十个 release）；应用内自动更新**已接入且跑通过一次真实更新**（2026-11-09，见 §12），残余边界见 §12.6。
+- `docs/ledgers/deferred-issues.md` **D-212** —— 发布链路已跑通（`v0.1.0`–`v0.3.4` 十三个 release）；应用内自动更新**已接入且跑通过一次真实更新**（2026-11-09，见 §12），残余边界见 §12.6。
 - `docs/ledgers/deferred-issues.md` **D-217** —— 未签名构建下，下载到的更新包不做签名校验。
 - `docs/ledgers/deferred-issues.md` **D-211** —— 签名配置就位但从未验证过真实签名。
 - `docs/ledgers/deferred-issues.md` **D-209** —— 根与 `desktop/` 的 Electron 版本不一致。
@@ -15,17 +15,19 @@
 
 ## 1. 当前状态（2026-11-09 更新）
 
-> 下表保留 2026-10-25 的实测依据；`Releases` 行按 `v0.3.2`（2026-11-10）改写，`干净机器安装` 与 `应用内自动更新` 两行按用户 2026-11-10 的确认覆盖到 `v0.3.2`。`签名` 一行沿用旧结论（仍未签）。
+> 下表按 **2026-12-13** 的一次 `gh release view` 实测改写：`Releases` 行升到 `v0.3.4`；
+> `干净机器安装` 与 `应用内自动更新` 两行**只覆盖到 v0.3.2**（v0.3.3 / v0.3.4 各发过一次，
+> 但都未在干净机器上装过、也未跑过应用内更新）。`签名` 一行沿用旧结论（仍未签）。
 
 | 项 | 状态 | 依据 |
 |---|---|---|
 | 仓库 | `mogenga/Embedded-Ai-Master`，**public** | GitHub API 实测 `private: false`、`visibility: public` |
-| Releases | **`v0.3.2` 为最新**（`v0.1.0`–`v0.3.2` 十个 release，各含安装包 / `.blockmap` / `latest.yml` 三个资产；`v0.3.2` 的安装包 118,492,095 字节） | `gh release view v0.3.2 --json assets` 实测（2026-11-10）：三个资产均为 `uploaded`；远端 `latest.yml` 与本地产物 sha512 逐字一致（`wnqxWxCH…ijrA==`） |
-| 干净机器安装 | **已通过**：v0.1.5（2026-11-03）、v0.3.0（2026-11-09）、v0.3.1、v0.3.2（2026-11-10）。v0.2.0 未单独验证 | 用户确认；D-208 关闭 |
+| Releases | **`v0.3.4` 为最新**（`v0.1.0`–`v0.3.4` 十三个 release，各含安装包 / `.blockmap` / `latest.yml` 三个资产；`v0.3.4` 的安装包 118,502,127 字节） | `gh release view v0.3.4 --json assets` 实测（2026-12-13）：三个资产均为 `uploaded`；本地重算的 exe sha512 与远端 `latest.yml` 逐字一致（`mKCv4zZ0…Ha4ppg==`） |
+| 干净机器安装 | **已通过到 v0.3.2**：v0.1.5（2026-11-03）、v0.3.0（2026-11-09）、v0.3.1、v0.3.2（2026-11-10）。**v0.3.3 / v0.3.4 未验证**；v0.2.0 未单独验证 | 用户确认；D-208 关闭（仅覆盖到 v0.3.2） |
 | `desktop/package.json` 的 `build.publish` | 已配置 GitHub provider | `npx electron-builder --win --x64 --dir` 退出 0，schema 接受 |
 | `gh` CLI | **已安装且已登录**，但**不在 `PATH` 里** | 版本 2.103.2，路径 `C:\Program Files\GitHub CLI\gh.exe`；`gh auth status` 退出 0，账号 `mogenga` |
 | `electron-updater` | **已安装（6.8.11）** | 声明在 `desktop/package.json`（`^6.8.11`），`desktop/node_modules/electron-updater/package.json` 实测为该版本 |
-| 应用内自动更新 | **已接入并跑通**（`desktop/updater.js` + 主进程 IPC + 关于页） | 用户实测：v0.3.0（2026-11-09）、v0.3.1 / v0.3.2（2026-11-10）各一次，均为旧版收到新版提示 → 下载 → 重启安装完成。**每版只跑过一遍**。实现见 §12，边界见 §12.6 |
+| 应用内自动更新 | **已接入并跑通到 v0.3.2** | 用户实测：v0.3.0（2026-11-09）、v0.3.1 / v0.3.2（2026-11-10）各一次。**v0.3.3 / v0.3.4 未跑过**。实现见 §12，边界见 §12.6 |
 | 签名 | 配置就位，**从未真实签过** | 本机无证书，见 `docs/operations/code-signing.md` §7 |
 | 图标 | 已配置 `build/icon.ico` | `desktop/package.json` 的 `win.icon` |
 
@@ -567,7 +569,7 @@ main.js ──createUpdater()──> updater.js ──> electron-updater
 
 ## 13. 相关条目
 
-- **D-212** —— 发布链路已跑通（`v0.1.0`–`v0.3.2` 十个 release）；应用内自动更新已接入（**2026-10-25 已解决**），**一次真实的更新已于 2026-11-09 跑通**，残余见 §12.6。
+- **D-212** —— 发布链路已跑通（`v0.1.0`–`v0.3.4` 十三个 release）；应用内自动更新已接入（**2026-10-25 已解决**），**一次真实的更新已于 2026-11-09 跑通**，残余见 §12.6。
 - **D-217** —— 未签名构建下 `publisherName == null` 时下载包不做签名校验。
 - **D-211** —— 签名配置就位但从未验证过真实签名。
 - **D-208** —— 真实安装包从未产出（**2026-11-03 已解决**：v0.1.5 安装包在干净机器上安装验证通过）。

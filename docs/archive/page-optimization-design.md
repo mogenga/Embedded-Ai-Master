@@ -2,7 +2,10 @@
 
 - 日期：2026-11-04
 - 分支：`feat/page-optimization`
-- 状态：待评审
+- 状态：**已实现（历史留档）**。2026-12-13 从 `docs/superpowers/specs/` 移入 `archive/`；
+  唯一仍在生效的结论（§6.3 推理档留在底栏）已**自包含地**写进
+  [`../specs/frontend-design.md`](../specs/frontend-design.md)，那边的引用不再依赖本文。
+  本文其余内容是实现当时的方案，不代表当前代码。
 
 ## 1. 目标与理由
 

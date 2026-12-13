@@ -20,9 +20,7 @@ docs/
 ├── specs/              ← 设计与规范：东西「应该长什么样」
 ├── operations/         ← 操作手册与契约：东西「怎么用、怎么发」
 ├── ledgers/            ← 台账：缺陷、审计、实验记录（只登记不改代码）
-├── archive/            ← 已完成的一次性任务书与历史报告
-└── superpowers/
-    └── specs/          ← 分期任务的设计稿（按日期命名）
+└── archive/            ← 已完成的一次性任务书与历史报告
 ```
 
 ### `specs/` — 设计与规范
@@ -57,9 +55,9 @@ docs/
 
 | 文件 | 角色 | 编号 |
 |---|---|---|
-| [`deferred-issues.md`](ledgers/deferred-issues.md) | 已知问题、触发条件、修复建议 | **D-xxx**（227 条） |
+| [`deferred-issues.md`](ledgers/deferred-issues.md) | 已知问题、触发条件、修复建议 | **D-xxx**（230 条） |
 | [`optimization-and-new-features.md`](ledgers/optimization-and-new-features.md) | 2026-11-06 的 44 项审计与落地对照 | **OPT-xx**（§12 是当前状态） |
-| [`embedded-defects-todolist.md`](ledgers/embedded-defects-todolist.md) | 嵌入式子系统复查 | **T-xxx**（只剩 T-035 / T-040） |
+| [`embedded-defects-todolist.md`](ledgers/embedded-defects-todolist.md) | 嵌入式子系统复查 | **T-xxx**（未结项只剩 T-040；T-035 已于 2026-11-07 结项） |
 | [`rag-vs-agentic-search-todo.md`](ledgers/rag-vs-agentic-search-todo.md) | 检索层对照实验的判据与结论 | — |
 
 > [!WARNING]
@@ -74,7 +72,13 @@ docs/
 | [`datasheet-mcp-todolist.md`](archive/datasheet-mcp-todolist.md) | 已完成（D1–D20 全部有结论，D16 评估后不做） |
 | [`packs-porting-todolist.md`](archive/packs-porting-todolist.md) | 已完成（T1–T15） |
 | [`page-optimization-todolist.md`](archive/page-optimization-todolist.md) + `page-optimization-task-{a..f}.md` | 已完成；`dev-notes/页面优化.md` 逐轮引用它们 |
+| [`page-optimization-design.md`](archive/page-optimization-design.md) | 已完成的设计稿（2026-11-04）。仍在生效的结论已移进 [`specs/frontend-design.md`](specs/frontend-design.md)，本文只作追溯 |
 | [`rag-experiment-report/`](archive/rag-experiment-report/README.md) | 实验图与结论；完整报告在 `experiments/rag-vs-agentic-search/` |
+
+> 2026-12-13 清理：批次 7/8/9 的三份计划书、`hooks-plan`、`subagent-plan`、
+> `subagent-visibility-plan`、`cleanup-audit-brief` 已删除（版本库内零引用；
+> 实现都在 `main` 的提交历史里）。`docs/superpowers/` 目录随之撤掉——
+> 它最后一份文件移进了 `archive/`。
 
 ## 编号体系怎么读
 
