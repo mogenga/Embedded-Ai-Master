@@ -706,31 +706,32 @@ app.on("second-instance", () => {
 /**
  * Windows AppUserModelID —— 任务栏按钮的「身份」。
  *
- * **打包形态的 `AUMID` 必须与 `package.json` 的 `build.appId` 逐字相同**，
- * 原因是一段 2026-11-09 查出来的因果链：任务栏按钮的图标**不取自窗口 `icon`**
+ * 背景（2026-11-09 查清）：任务栏按钮的图标**不取自窗口 `icon`**
  * （窗口图标用 `WM_GETICON` 读出来是对的，exe 的 RT_GROUP_ICON 也是对的），
  * 它按运行时 AUMID 去找「认领这个 AUMID 的快捷方式」，再用**那个快捷方式的目标
- * exe** 的图标。安装器用 `${APP_ID}`（= `build.appId`）给快捷方式设 AUMID，
- * 快捷方式指向已安装的 exe、图标正确，所以打包形态用 appId 就行。
- * 改动前这里是 `"com.embedded-ai.master"`（与 appId 不同），正好撞上本机一个
- * 开发期建的 `开始菜单\程序\Electron.lnk`（指向仓库里的 `electron.exe`），
- * 于是 shell 拿 electron.exe 的原子图标画了我们的按钮。装好的旧版本不会因为
- * 这一行自动变好，要重新出包。
+ * exe** 的图标。
  *
- * **开发形态不能复用 `AUMID`**（2026-12-12）：开发形态实际运行的 exe 就是
- * `electron.exe`，而那个遗留的 `Electron.lnk` 认领的正是 appId——只要 AUMID
- * 还是 appId，任务栏就再次画原子。换成没有任何快捷方式认领的 `AUMID_DEV`，
- * shell 找不到认领者，就回落到窗口 `icon`（`renderer/assets/app.ico`，实测
- * 正确）。对照实验：同一个 electron.exe、同一个图标路径，只换 AUMID，
- * appId → 原子，`.dev` → 本应用图标。
+ * **两个形态都不使用 `build.appId` 作为运行时 AUMID**（2026-12-13 修订）。
+ * 原先打包形态用 appId、指望与安装器的快捷方式对齐；实测**不可靠**：只要用户
+ * 开始菜单里还有任何一条认领同一 appId 的快捷方式（本机就有一条开发期遗留的
+ * `Electron.lnk` 指向 electron.exe，它的 AUMID 后来也被改成了 appId），Windows
+ * 从两个认领者里挑一个没有公开规则，实际挑中了 Electron.lnk —— 已安装的应用
+ * 任务栏照样画原子。把「图标对不对」交给 shell 在同 AUMID 的多个快捷方式之间
+ * 选，是个我们控制不了的赌注。
  *
- * 不要在开发形态下用 `shell.writeShortcutLink` 造一个带图标的认领快捷方式：
- * 实验证明不需要（快捷方式带图标时 shell 改用它的图标，行为不受此分支影响），
- * 而且那是往用户开始菜单里写一份多余的状态。**改这里之前先读
- * `tests/desktop/window-icon.test.js`**——它钉着两个串的分工，以及「开发串
- * 一旦被遗留在开始菜单的快捷方式认领，原子图标会再次出现」。
+ * 现在两个形态都用**无人认领**的串，shell 找不到认领者就回落到窗口 `icon`
+ * （`renderer/assets/app.ico`），这是实测正确且不依赖用户机器状态的那条路。
+ * 代价：开始菜单快捷方式（AUMID = appId）与运行时 AUMID 不再相同，跳转列表
+ * 之类的分组会按两张身份算——对一个单窗口工具没有实际影响。
+ *
+ * 两个串仍然分开，是为了让任务栏把「开发形态」与「已安装的应用」当成两个按钮；
+ * 合成一个串时，开发形态与安装版会因为同一身份互相顶掉。
+ *
+ * **改这里之前先读 `tests/desktop/window-icon.test.js`**——它钉着三件事：
+ * 两个串都不等于 `build.appId`、开发串在安装串后面接 `.dev`、
+ * `setAppUserModelId` 在 `whenReady` 内且在第一个窗口之前调用。
  */
-const AUMID = "com.embedded-ai-master.app";
+const AUMID = "com.embedded-ai-master.app.desktop";
 const AUMID_DEV = "com.embedded-ai-master.app.dev";
 /**
  * 按形态选好的 AUMID，在模块作用域定一次（`app.isPackaged` 在 ready 前就可读，
@@ -741,8 +742,7 @@ const appUserModelId = app.isPackaged ? AUMID : AUMID_DEV;
 
 app.whenReady().then(() => {
   if (!app.hasSingleInstanceLock()) return;
-  // 打包形态用 appId（与安装器建的快捷方式对齐），开发形态用没人认领的
-  // `.dev` 串（让 shell 回落到窗口图标）。两个值的理由见上面常量注释。
+  // 两个形态都用无人认领的串，让 shell 回落窗口图标；理由见上面常量注释。
   if (process.platform === "win32") app.setAppUserModelId(appUserModelId);
   // Read before the first window exists: its `close` handler reads the value
   // synchronously, so a window created before the read would apply the default
