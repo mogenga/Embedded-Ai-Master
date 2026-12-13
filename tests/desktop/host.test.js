@@ -779,7 +779,15 @@ describe("desktop host", () => {
       ],
       { until: (all) => all.some((event) => event.type === "sessions") },
     );
-    expect(events.filter((event) => event.type === "state")).toHaveLength(1);
+    // 数 **mode 为内核预设** 的 state，而不是「所有 state 恰好 1 条」：
+    // `init` 在模型目录尚未抓取时会延迟补发一条 `state`（host.js 的
+    // `refreshCatalog().then(() => send(stateEvent()))`），它与被拒的
+    // `setMode` 谁先到没有保证。本地快网关下补发那条常常排在后面、
+    // 在本次收集窗口之外，于是这条断言本地绿、CI 慢磁盘上偶发红
+    // （2026-12-13 复现：单跑 3/3 绿，全量跑间歇红）。
+    const modes = events.filter((event) => event.type === "state").map((event) => event.mode);
+    expect(modes).toContain("diagnose");
+    expect(modes).not.toContain("bypassPermissions");
   }, HOST_TIMEOUT_MS);
 
   it("prompt 创建会话、回放事件并以 run_end 收尾（模型不可达）", async () => {
@@ -1547,10 +1555,17 @@ describe("desktop host", () => {
       .at(-1);
     expect(notice).toBeDefined();
     expect(notice.level).toBe("warn");
-    // Only the boot state: a refused switch must not move the topbar.
+    // A refused switch must not move the topbar — asserted on every state
+    // rather than on "exactly one state": `init` may deliver a delayed
+    // follow-up `state` once the model catalog resolves (host.js
+    // `refreshCatalog().then(() => send(stateEvent()))`), and its arrival
+    // time relative to the refused command is not fixed. Counting states
+    // made this case local-green and CI-flaky (2026-12-13).
     const states = events.filter((event) => event.type === "state");
-    expect(states).toHaveLength(1);
-    expect(states[0].cwd).toBe(path.resolve(home));  // `init` does not expand short paths
+    expect(states.length).toBeGreaterThan(0);
+    for (const state of states) {
+      expect(state.cwd).toBe(path.resolve(home)); // `init` does not expand short paths
+    }
   }, HOST_TIMEOUT_MS);
 
   it("listSessions 的 includeArchived:false 过滤掉归档会话", async () => {
@@ -2124,8 +2139,12 @@ describe("desktop host", () => {
     // 拒绝必须点名模型与原因，用户才知道去 providers.json 改哪一行（R3）。
     expect(notice.text).toContain("gw/flash");
     expect(notice.text).toContain("supportsReasoning");
-    // Only the boot `state`; claiming success would need a second one.
-    expect(events.filter((event) => event.type === "state")).toHaveLength(1);
+    // 断言的是「没有一个 state 声称 high 生效」，而不是「state 恰好 1 条」：
+    // `init` 在模型目录抓取完成后会延迟补发一条 state，它与 setEffort 的
+    // 先后没有保证（2026-12-13 复现：单跑 3/3 绿，全量跑间歇红）。
+    for (const state of events.filter((event) => event.type === "state")) {
+      expect(state.effort).not.toBe("high");
+    }
   }, HOST_TIMEOUT_MS);
 
   it("saveSettings 只接受 locale，其他字段回 warn", async () => {
