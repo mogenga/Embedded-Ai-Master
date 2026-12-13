@@ -652,7 +652,138 @@ export function createContext(options = {}) {
      * is.
      */
     thinkingOpen: false,
+    /**
+     * server → { connected, failure } for the MCP servers this session has
+     * heard a connection state about.
+     *
+     * Only `connected` and `connect_failed` move it: they are the two kinds
+     * that say whether a connection exists. The other failure kinds
+     * (`call_failed`, `tools_refresh_failed`, …) describe a call or a refresh,
+     * not a connection, and counting them would turn a healthy server into
+     * "0/1 已连接" (R3).
+     */
+    mcpServers: new Map(),
+    /**
+     * The aggregate notice a burst of MCP success statuses owes, or `null`.
+     *
+     * Held rather than emitted per event: four servers connecting is four
+     * `connected` events, and emitting at each one would be the very noise this
+     * removes ("MCP 1/1", "MCP 2/2", …). The burst ends at the first event that
+     * is not another `mcp_status`, and that event flushes it (see
+     * `flushMcpSummary`). The object also carries the signature it was built
+     * from, so the flush records exactly what was reported.
+     */
+    mcpPending: null,
+    /** Signature of the picture the last aggregate was sent for. */
+    mcpSentSignature: "",
   };
+}
+
+/**
+ * Stable signature of the MCP connection picture.
+ *
+ * Only *which servers are connected* and *which failed to connect* count. A
+ * tool count is deliberately absent: `tools_changed` is not a connection
+ * change, and a count that differs would owe a line for nothing.
+ */
+function mcpSignature(table) {
+  const parts = [];
+  for (const [name, state] of table) {
+    parts.push(`${name}\u0000${state.connected ? "ok" : `fail:${state.failure.kind}`}`);
+  }
+  return parts.join("\u0001");
+}
+
+/**
+ * The one aggregate line for the current MCP picture.
+ *
+ * The text is the contract this aggregation was asked for: all connected reads
+ * `MCP 4/4 已连接（kb · serial · keil · datasheet）`; any failure reads
+ * `MCP 3/4 已连接 · 失败：kb（spawn）` and is `warn` — a dim line that names
+ * failures would bury the one fact the reader must see. The failed server's own
+ * notice is still emitted separately and unchanged, so the message here is a
+ * summary, never the only copy (R3).
+ *
+ * The denominator is every server the table knows about, so a run where two of
+ * four connected reads 2/4 rather than 2/2. Connected names are listed only
+ * when all of them are: with a failure the failed half is what matters, and the
+ * full roster repeats what the counts already say.
+ */
+function mcpSummary(table) {
+  const entries = [...table.entries()];
+  const total = entries.length;
+  const connected = entries.filter(([, state]) => state.connected);
+  const failed = entries.filter(([, state]) => !state.connected && state.failure !== null);
+  const names = connected.map(([name]) => name);
+  const lead = `MCP ${names.length}/${total} 已连接`;
+  if (failed.length === 0) {
+    return { level: "dim", text: `${lead}（${names.join(" · ")}）` };
+  }
+  const failures = failed.map(([name, state]) => {
+    const message = textOf(state.failure.message);
+    return message === "" ? name : `${name}（${message}）`;
+  });
+  return { level: "warn", text: `${lead} · 失败：${failures.join("；")}` };
+}
+
+/**
+ * Fold one `connected` into the per-server table and stage the aggregate if
+ * the picture changed.
+ *
+ * The line is staged, not emitted: four servers connecting is four `connected`
+ * events, and emitting at each one would be the very noise this removes
+ * ("MCP 1/1", "MCP 2/2", …). A repeat of a picture already reported leaves the
+ * signature alone and owes no line. A server name is required — a `connected`
+ * record without one has nothing to count.
+ */
+function recordMcpConnected(ctx, server) {
+  if (server === "") return;
+  ctx.mcpServers.set(server, { connected: true, failure: null });
+  const signature = mcpSignature(ctx.mcpServers);
+  if (signature === ctx.mcpSentSignature) return;
+  ctx.mcpPending = { ...mcpSummary(ctx.mcpServers), signature };
+}
+
+/**
+ * Record a `connect_failed` against its server and keep the pending aggregate
+ * honest.
+ *
+ * Only `connect_failed` moves the connection picture. The other failure kinds
+ * (`call_failed`, `tools_refresh_failed`, `tool_invalid_schema`,
+ * `listener_failed`, `dispose_incomplete`, …) do **not** say the server is
+ * disconnected — counting a failed call as "0/1 已连接" would be a false
+ * statement about a connection that is fine (R3). They keep their own warn
+ * lines and are not folded into the aggregate.
+ *
+ * The failure's own notice is still emitted separately, text unchanged. A
+ * `connect_failed` with no aggregate in flight creates none: a run whose
+ * servers all failed is its warn lines and nothing else.
+ */
+function recordMcpConnectFailed(ctx, server, message) {
+  if (server === "") return;
+  ctx.mcpServers.set(server, { connected: false, failure: { kind: "connect_failed", message } });
+  // The picture the last summary described is no longer true, so a later
+  // reconnect must be allowed to report the recovered picture even when its
+  // signature matches the one that summary had.
+  ctx.mcpSentSignature = "";
+  if (ctx.mcpPending === null) return;
+  ctx.mcpPending = { ...mcpSummary(ctx.mcpServers), signature: mcpSignature(ctx.mcpServers) };
+}
+
+/**
+ * Emit the aggregate a finished MCP burst owes, if any.
+ *
+ * Called at the first event that is not another `mcp_status` — normally the
+ * `user` event that opens the turn — so one burst is one line. The signature is
+ * recorded on the way out, which is what makes a repeat of the same picture
+ * silent.
+ */
+function flushMcpSummary(ctx, out) {
+  const pending = ctx.mcpPending;
+  if (pending === null) return;
+  ctx.mcpPending = null;
+  ctx.mcpSentSignature = pending.signature;
+  out.push({ type: "notice", level: pending.level, text: pending.text });
 }
 
 /**
@@ -788,6 +919,9 @@ export function sessionEventToHostEvents(event, ctx) {
     ctx.lastSeq = event.seq;
   }
   if (!KNOWN_TYPES.has(type)) {
+    // A burst in progress still owes its line: an unreadable event ending it
+    // does not make the connections it was about disappear.
+    flushMcpSummary(ctx, out);
     out.push({
       type: "notice",
       level: "warn",
@@ -807,6 +941,18 @@ export function sessionEventToHostEvents(event, ctx) {
   if (type !== "thinking_delta" && THINKING_INTERRUPTING_TYPES.has(type)) {
     closeThinking(ctx, out);
   }
+
+  // A burst of MCP statuses ends at the first event after them, and its single
+  // aggregate line goes before whatever that event produces: the line says
+  // "the startup connections are done", so it belongs above the turn it
+  // precedes, not after the first answer. Flushing after `closeThinking` keeps
+  // the line from landing between a reasoning block and its `thinking_end`.
+  //
+  // Failures deliberately do **not** end the burst: `connectAll` settles its
+  // servers in arbitrary order, so `kb ✓, serial ✗, keil ✓` is one picture and
+  // must produce one line ("3/4"), not "#1/2" followed by "#3/4". The failure's
+  // own notice is emitted in the switch below, unchanged (R3).
+  if (type !== "mcp_status") flushMcpSummary(ctx, out);
 
   switch (type) {
     case "system":
@@ -1086,14 +1232,31 @@ export function sessionEventToHostEvents(event, ctx) {
     }
 
     case "mcp_status": {
+      // `connected` 不各发一条：四台 server 启动就是四行 dim，噪音盖过内容。
+      // 它记进 `ctx` 的每-server 状态表，**只在连接画面变化时**发一条汇总
+      // （见 `mcpSummary`）。
+      //
+      // `tools_changed` 一条都不发：它说的是工具表重读了，不是连接变了；同一
+      // 台 server 重连后工具数不同也不该多出一行。
+      //
+      // 失败类一条都不聚合（R3）：`connect_failed` / `tools_refresh_failed` /
+      // `tool_invalid_schema` / `listener_failed` / `call_failed` /
+      // `dispose_incomplete` / `config_failed` / `config_warning` /
+      // `project_config_skipped` 的原文逐条保留——把它们并进汇总等于让失败
+      // 只存在于一个数字里。
       const kind = textOf(payload.kind);
       const server = textOf(payload.server);
       const message = textOf(payload.message);
-      const level = kind === "connected" || kind === "tools_changed" ? "dim" : "warn";
+      if (kind === "connected") {
+        recordMcpConnected(ctx, server);
+        break;
+      }
+      if (kind === "tools_changed") break;
       const label = server === "" ? kind : `${server}: ${kind}`;
+      if (kind === "connect_failed") recordMcpConnectFailed(ctx, server, message);
       out.push({
         type: "notice",
-        level,
+        level: "warn",
         text: message === "" ? `MCP ${label}` : `MCP ${label} — ${message}`,
       });
       break;

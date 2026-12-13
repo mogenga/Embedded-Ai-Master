@@ -375,6 +375,10 @@ function applyLocale(locale, { announce = false } = {}) {
   // every label around it changed.
   const planTitle = planCard?.querySelector(".plan-title");
   if (planTitle) planTitle.textContent = t.plan;
+  // A folded tool group's header names the count and the tools in prose, so
+  // the `[data-i18n]` sweep above cannot reach it; repaint every group from
+  // the rows it already holds.
+  transcript.querySelectorAll(".tool-group").forEach((group) => updateToolGroup(group));
   // The session list is built from `t` when it renders, so a language change
   // has to rebuild it. An empty workspace still draws a row (its folder and a
   // "no conversations yet" hint), which means "sessions exist" is no longer the
@@ -727,11 +731,154 @@ function toolLabel(name) {
   return TOOL_LABELS[name] ?? mcpLabel(name) ?? name;
 }
 
+/* ---------- folded tool groups ---------- */
+
+/**
+ * The folded header's text, in one locale's `t`.
+ *
+ * Reads only what the tally knows: `3 tool calls`, `3 tool calls · 1 failed`.
+ * The names follow the count because they are what makes the line worth
+ * reading; the caller deduplicates them, because `read · read · read` says
+ * nothing the count did not. The count and failure phrasing live in the
+ * dictionary so both languages get their own plural rules.
+ *
+ * Kept a pure function with its state passed in — `transcript-density.test.js`
+ * evals it straight out of this file without a DOM.
+ */
+function toolGroupSummary(tally, names, dictionary) {
+  const total = tally?.total ?? 0;
+  const failed = tally?.failed ?? 0;
+  const labels = Array.isArray(names) ? names.filter((name) => typeof name === "string" && name !== "") : [];
+  let text = dictionary.toolGroupCount(total);
+  if (failed > 0) text += ` · ${dictionary.toolGroupFailed(failed)}`;
+  if (labels.length > 0) text += ` · ${labels.join(" · ")}`;
+  return text;
+}
+
+/**
+ * Whether a group with this tally should be open on its own.
+ *
+ * A failure keeps the group open — a folded line must never be the only trace
+ * of a call that failed (R3), even though the header would say "1 failed".
+ * Anything still running stays open so the reader can watch the work; only a
+ * settled, clean group folds to one line.
+ */
+function toolGroupExpanded(tally) {
+  if (!tally || tally.total === 0) return false;
+  if (tally.failed > 0) return true;
+  return tally.total > tally.done;
+}
+
+/** The expansion a header click lands on. Anything but `"true"` is folded. */
+function nextToolGroupExpanded(currentAttribute) {
+  return currentAttribute !== "true";
+}
+
+/** The tally one group's rows add up to, plus the tool names in call order. */
+function toolGroupStats(group) {
+  const rows = [...group.querySelectorAll(".tool-row")];
+  const tally = { total: rows.length, failed: 0, done: 0 };
+  const names = [];
+  for (const row of rows) {
+    if (row.classList.contains("failed")) tally.failed += 1;
+    else if (!row.classList.contains("running")) tally.done += 1;
+    const name = row.dataset.tool || "";
+    if (name !== "" && !names.includes(name)) names.push(name);
+  }
+  return { tally, names };
+}
+
+/**
+ * Fold or unfold one group.
+ *
+ * The state is written to the group itself (`data-expanded`), never to a
+ * module-level flag: opening the second run of calls must not open the first.
+ */
+function setToolGroupExpanded(group, expanded) {
+  if (!group) return;
+  group.dataset.expanded = expanded ? "true" : "false";
+  const toggle = group.querySelector(":scope > .tool-group-toggle");
+  if (toggle) toggle.setAttribute("aria-expanded", String(expanded));
+}
+
+/**
+ * Repaint one group's header and settle its fold.
+ *
+ * The DOM is the tally: row classes are the kernel's reported outcome, so
+ * nothing here keeps a second copy that could drift from what is on screen.
+ * A group the reader has clicked keeps the state their click left — except
+ * the first time a failure lands: a fold made before the failure must not be
+ * the reason it stays hidden, so that arrival clears the reader's fold and
+ * opens the group (R3). A later click may fold it again; by then the header
+ * already says "· 1 failed" in red, so folding no longer hides the fact.
+ */
+function updateToolGroup(group) {
+  if (!group) return;
+  const toggle = group.querySelector(":scope > .tool-group-toggle");
+  const { tally, names } = toolGroupStats(group);
+  // One call is already one line, and that line names its argument (the path,
+  // the command) — folding it into a header would trade the informative half
+  // for a count. The fold exists for runs of calls, so a lone call stays a
+  // plain row and its header is not drawn at all.
+  if (tally.total <= 1) {
+    if (toggle) toggle.hidden = true;
+    setToolGroupExpanded(group, true);
+    return;
+  }
+  if (toggle) {
+    toggle.hidden = false;
+    const summary = toggle.querySelector(".tool-group-summary");
+    if (summary) summary.textContent = toolGroupSummary(tally, names, t);
+  }
+  if (tally.failed > 0 && group.dataset.failureSeen !== "true") {
+    group.dataset.failureSeen = "true";
+    delete group.dataset.userToggled;
+  }
+  const userToggled = group.dataset.userToggled === "true";
+  // `verbose` is the existing "show me everything" view: it already opens
+  // every tool result as it arrives, so folding the group around those results
+  // would hide exactly what the reader asked to see. It is the default here,
+  // not a lock — a click still folds a group the reader wants folded, which is
+  // why the reader's own choice is checked first.
+  const expanded = userToggled
+    ? group.dataset.expanded === "true"
+    : state.transcriptView === "verbose" || toolGroupExpanded(tally);
+  setToolGroupExpanded(group, expanded);
+}
+
+/** The header button a group carries. Created once, with the group. */
+function toolGroupHeader() {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "tool-group-toggle";
+  button.hidden = true;
+  button.setAttribute("aria-expanded", "true");
+  button.innerHTML =
+    `${icon("chevron-down", "tool-group-chevron")}` +
+    `<span class="tool-group-summary"></span>`;
+  button.addEventListener("click", () => {
+    const group = button.parentElement;
+    if (!group) return;
+    // This group's state is now the reader's choice; a later `tool_end` must
+    // not fold a group they opened, nor open one they folded.
+    group.dataset.userToggled = "true";
+    setToolGroupExpanded(group, nextToolGroupExpanded(group.dataset.expanded));
+  });
+  return button;
+}
+
 /** Consecutive calls belong to one activity block, not a stream of lines. */
 function toolGroup() {
-  const last = transcript.lastElementChild;
+  // The progress line lives at the tail of the transcript and is moved back
+  // there on every heartbeat. Skip it when looking for the block the next call
+  // joins: otherwise a heartbeat landing between two calls would start a new
+  // group and the header would count one call at a time.
+  let last = transcript.lastElementChild;
+  while (last && last.classList.contains("turn-progress")) last = last.previousElementSibling;
   if (last && last.classList.contains("tool-group")) return last;
-  return addNode(`<div class="tool-group"></div>`);
+  const group = addNode(`<div class="tool-group" data-expanded="true"></div>`);
+  group.appendChild(toolGroupHeader());
+  return group;
 }
 
 /** One icon per kind of work, so a glance down the column reads as a rhythm. */
@@ -833,7 +980,13 @@ function addToolRow(name, summary, annotations, id = "") {
     `<button class="tool-expand" hidden aria-expanded="false" aria-label="${escapeHtml(t.details)}">` +
     `${icon("chevron-down")}</button>`;
   row.dataset.path = summary || "";
-  toolGroup().appendChild(row);
+  // The tool's own name, for the folded header's "shell · read · grep". The
+  // label above is the reader-facing word; this is the identifier the reader
+  // recognises from the log and from the command line.
+  row.dataset.tool = name;
+  const group = toolGroup();
+  group.appendChild(row);
+  updateToolGroup(group);
   // No filter repaint here: a new row has no verdict yet (the kernel writes
   // `evidence` on the result, not on the start), so the count cannot change.
   // The root class already hides it under an active filter, and `tool_end`
@@ -921,6 +1074,14 @@ function renderComposerLock() {
  */
 function revealEvidenceOutput() {
   for (const row of transcript.querySelectorAll('.tool-row[data-evidence="true"]')) {
+    // The group folds around it, so opening the output alone would leave the
+    // row (and its result) behind a collapsed header — the filter would say
+    // "here is the evidence" and show nothing.
+    const group = row.closest(".tool-group");
+    if (group && group.dataset.expanded !== "true") {
+      group.dataset.userToggled = "true";
+      setToolGroupExpanded(group, true);
+    }
     const output = row.parentElement?.querySelector(":scope > .tool-output");
     if (!output || !output.hidden) continue;
     output.hidden = false;
@@ -4287,6 +4448,10 @@ function handleEvent(message) {
         // filter was turned on before this call existed.
         if (state.evidenceOnly && row.dataset.evidence === "true") revealEvidenceOutput();
         renderEvidenceFilter();
+        // The group's header counts this call's outcome, and a failure must
+        // open the group it hid behind. The replay path builds the same rows
+        // and calls the same helper, so both entrance points agree.
+        updateToolGroup(row.closest(".tool-group"));
       }
       break;
     }
@@ -4643,6 +4808,10 @@ function handleEvent(message) {
           // after a reload, which is exactly the dishonesty R3 forbids. The
           // protocol layer already carries `ok`; it was being dropped here.
           row.className = item.ok === false ? "tool-row failed done" : "tool-row done";
+          // Replayed rows carry the tool's name for the folded header's
+          // "shell · read · grep"; without it a reopened group would count its
+          // calls but name none of them.
+          row.dataset.tool = item.name || "";
           // The evidence verdict survives a reopen: it is the same field the
           // live `tool_end` writes, so the filter is not a mode that only
           // works on turns run in this window.
@@ -4657,6 +4826,10 @@ function handleEvent(message) {
             attachHookNote(row, item.hookNote);
           }
           toolGroup().appendChild(row);
+          // Settle the fold after every replayed row: a group with a failure
+          // inside it opens here too, so a reopened conversation does not hide
+          // the failure the live turn showed.
+          updateToolGroup(row.closest(".tool-group"));
         }
       }
       // The introduction ("start from a symptom") belongs to a session with no

@@ -775,13 +775,129 @@ describe("其他事件", () => {
     expect(out[0].server).toBe("probe");
   });
 
-  it("mcp_status 成功为 dim、失败为 warn", () => {
+  it("mcp_status 成功聚合为一条 dim、失败逐条 warn", () => {
+    // Success statuses are held until the next non-status event, so one
+    // `connected` followed by nothing produces nothing. That is the point: a
+    // run's four servers settle as a group — one line for the group.
     expect(
       translate([ev(0, "mcp_status", { kind: "connected", server: "probe", toolCount: 2 })]).out,
-    ).toStrictEqual([{ type: "notice", level: "dim", text: "MCP probe: connected" }]);
+    ).toStrictEqual([]);
+    expect(
+      translate([
+        ev(0, "mcp_status", { kind: "connected", server: "probe", toolCount: 2 }),
+        ev(1, "user", { content: "hi" }),
+      ]).out,
+    ).toStrictEqual([{ type: "notice", level: "dim", text: "MCP 1/1 已连接（probe）" }]);
+    // A failure keeps its own line, text unchanged (R3).
     expect(
       translate([ev(0, "mcp_status", { kind: "connect_failed", server: "kb", message: "spawn" })]).out,
     ).toStrictEqual([{ type: "notice", level: "warn", text: "MCP kb: connect_failed — spawn" }]);
+  });
+
+  it("四台全连：恰好一条 dim 汇总，四个名字都在文本里", () => {
+    const { out } = translate([
+      ev(0, "mcp_status", { kind: "connected", server: "kb", toolCount: 7 }),
+      ev(1, "mcp_status", { kind: "connected", server: "serial", toolCount: 1 }),
+      ev(2, "mcp_status", { kind: "connected", server: "keil", toolCount: 2 }),
+      ev(3, "mcp_status", { kind: "connected", server: "datasheet", toolCount: 4 }),
+      ev(4, "user", { content: "hi" }),
+    ]);
+    expect(out).toStrictEqual([
+      {
+        type: "notice",
+        level: "dim",
+        text: "MCP 4/4 已连接（kb · serial · keil · datasheet）",
+      },
+    ]);
+  });
+
+  it("一台失败：一条 warn 汇总（含失败原文），失败另有自己的原句，且不并入 dim", () => {
+    const { out } = translate([
+      ev(0, "mcp_status", { kind: "connected", server: "serial", toolCount: 1 }),
+      ev(1, "mcp_status", { kind: "connected", server: "keil", toolCount: 2 }),
+      ev(2, "mcp_status", { kind: "connected", server: "datasheet", toolCount: 4 }),
+      ev(3, "mcp_status", { kind: "connect_failed", server: "kb", message: "spawn" }),
+      ev(4, "user", { content: "hi" }),
+    ]);
+    // Two lines, both warn and both true: the failure in full, then the
+    // picture it belongs to. A dim line naming the failure would bury it.
+    expect(out).toStrictEqual([
+      { type: "notice", level: "warn", text: "MCP kb: connect_failed — spawn" },
+      { type: "notice", level: "warn", text: "MCP 3/4 已连接 · 失败：kb（spawn）" },
+    ]);
+    expect(out.some((message) => message.level === "dim")).toBe(false);
+  });
+
+  it("同一 server 重复 connected 不产生第二条汇总", () => {
+    const { out } = translate([
+      ev(0, "mcp_status", { kind: "connected", server: "kb", toolCount: 7 }),
+      ev(1, "user", { content: "hi" }),
+      ev(2, "mcp_status", { kind: "connected", server: "kb", toolCount: 7 }),
+      ev(3, "user", { content: "again" }),
+    ]);
+    expect(out).toStrictEqual([
+      { type: "notice", level: "dim", text: "MCP 1/1 已连接（kb）" },
+    ]);
+  });
+
+  it("tools_changed 不产生任何 notice", () => {
+    const { out } = translate([
+      ev(0, "mcp_status", { kind: "connected", server: "kb", toolCount: 7 }),
+      ev(1, "status", { status: "done" }),
+      // A re-read after the picture was reported: same servers, bigger list.
+      ev(2, "mcp_status", { kind: "tools_changed", server: "kb", toolCount: 9 }),
+      ev(3, "user", { content: "hi" }),
+    ]);
+    // The status and the tools_changed add nothing; one line for the picture.
+    expect(out.filter((message) => message.type === "notice")).toStrictEqual([
+      { type: "notice", level: "dim", text: "MCP 1/1 已连接（kb）" },
+    ]);
+    // `tools_changed` with no prior `connected` is silent too: it says the
+    // tool list was re-read, not that a connection appeared.
+    expect(
+      translate([
+        ev(0, "mcp_status", { kind: "tools_changed", server: "kb", toolCount: 9 }),
+        ev(1, "user", { content: "hi" }),
+      ]).out,
+    ).toStrictEqual([]);
+  });
+
+  it("失败后重连成功：汇总从 warn 变为 dim，且只各发一次", () => {
+    const { out } = translate([
+      ev(0, "mcp_status", { kind: "connect_failed", server: "kb", message: "spawn" }),
+      ev(1, "mcp_status", { kind: "connected", server: "serial" }),
+      ev(2, "status", { status: "done" }),
+      ev(3, "mcp_status", { kind: "connected", server: "kb" }),
+      ev(4, "user", { content: "hi" }),
+    ]);
+    expect(out.filter((message) => message.type === "notice")).toStrictEqual([
+      { type: "notice", level: "warn", text: "MCP kb: connect_failed — spawn" },
+      { type: "notice", level: "warn", text: "MCP 1/2 已连接 · 失败：kb（spawn）" },
+      { type: "notice", level: "dim", text: "MCP 2/2 已连接（kb · serial）" },
+    ]);
+  });
+
+  it("失败类事件逐条保留，一条都不聚合", () => {
+    const { out } = translate([
+      ev(0, "mcp_status", { kind: "connected", server: "kb", toolCount: 7 }),
+      ev(1, "mcp_status", { kind: "tools_refresh_failed", server: "kb", message: "e1", attempts: 3 }),
+      ev(2, "mcp_status", { kind: "tool_invalid_schema", server: "kb", tool: "t", message: "e2" }),
+      ev(3, "mcp_status", { kind: "listener_failed", server: "kb", message: "e3" }),
+      ev(4, "mcp_status", { kind: "call_failed", server: "kb", message: "e4" }),
+      ev(5, "mcp_status", { kind: "dispose_incomplete", server: "kb", message: "e5" }),
+      ev(6, "user", { content: "hi" }),
+    ]);
+    // One line each, text unchanged, and the aggregate still says 1/1: a
+    // failed call is not a disconnected server, so it must not turn a healthy
+    // picture into "0/1 已连接" (R3).
+    expect(out).toStrictEqual([
+      { type: "notice", level: "warn", text: "MCP kb: tools_refresh_failed — e1" },
+      { type: "notice", level: "warn", text: "MCP kb: tool_invalid_schema — e2" },
+      { type: "notice", level: "warn", text: "MCP kb: listener_failed — e3" },
+      { type: "notice", level: "warn", text: "MCP kb: call_failed — e4" },
+      { type: "notice", level: "warn", text: "MCP kb: dispose_incomplete — e5" },
+      { type: "notice", level: "dim", text: "MCP 1/1 已连接（kb）" },
+    ]);
   });
 
   it("compaction summary 产出 compacted", () => {

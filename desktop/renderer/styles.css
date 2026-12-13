@@ -2424,6 +2424,90 @@ mark.find-hit.current {
   display: none;
 }
 
+/* ---------- folded tool groups ----------
+   A run of calls is one activity block. Folded, it is a single header line
+   reading "3 tool calls · shell · read · grep"; open, the rows it counts sit
+   under it. The header carries the group's own `data-expanded`, never a
+   document-wide switch: opening the second run must not open the first.
+
+   The header spans the block and is hidden when the group has nothing to fold
+   — a lone call (which is already one informative line) or an empty group —
+   so the header never adds a line where there was nothing to hide. */
+.tool-group-toggle {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 8px;
+  margin-left: -8px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  color: var(--text-faint);
+  text-align: left;
+  transition: color 120ms ease, background 120ms ease;
+}
+
+/* `display: flex` above wins over the user agent's `[hidden] { display: none }`
+   (same specificity, author origin wins), so a hidden header (a lone call, or
+   a group with no rows) would still paint. This puts `hidden` back in charge. */
+.tool-group-toggle[hidden] {
+  display: none;
+}
+
+/* The text ellides rather than pushing the chevron off the block when a group
+   holds long MCP names; the chevron keeps its size. */
+.tool-group-summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-group-toggle:hover {
+  color: var(--text-secondary);
+  background: var(--surface);
+}
+
+/* Folded, the run collapses to the header: every row, its output and its
+   inline diff step aside. Nothing is removed from the DOM — the text stays
+   selectable by find-in-page once opened, and reopening needs no rebuild. */
+.tool-group[data-expanded="false"] > .tool-item,
+.tool-group[data-expanded="false"] > .tool-row,
+.tool-group[data-expanded="false"] > .inline-diff {
+  display: none;
+}
+
+/* A failed call inside the group turns the header red as well: the folded
+   line is the only place the failure would still be visible, and colour alone
+   must not be its only carrier — the summary text says "1 failed" too. */
+.tool-group:has(.tool-row.failed) > .tool-group-toggle {
+  color: var(--danger);
+}
+
+/* The chevron points right when folded and down when open, the same quarter
+   turn a tool row's own disclosure uses. Explicit size because the stylesheet
+   has a global `svg { width: 16px; height: 16px }` that would otherwise win. */
+.tool-group-chevron {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+  opacity: 0.7;
+  transform: rotate(-90deg);
+  transition: transform 160ms var(--ease);
+}
+
+.tool-group[data-expanded="true"] > .tool-group-toggle .tool-group-chevron {
+  transform: none;
+}
+
+.tool-group[data-expanded="true"] > .tool-group-toggle {
+  /* Open, the header is a quiet caption on the rows below it rather than a
+     peer row of its own: it carries no hover background and sits closer. */
+  color: var(--text-faint);
+  opacity: 0.85;
+}
+
 /* Every direct child spans the block. A row, its output wrapper and an
    inline diff are placed by different code paths, and none of them should
    have to know how many columns the block has. */

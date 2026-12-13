@@ -115,6 +115,12 @@ export const dictionaries = {
     copied: "copied",
     copyFailed: "copy failed",
     details: "details",
+    /* A run of tool calls folds to one line: how many ran, and, when the
+       kernel reported one, how many failed. The count is a function because
+       "1 tool calls" would be the kind of wrong that only shows up on the
+       transcript's most common case. */
+    toolGroupCount: (n) => (n === 1 ? "1 tool call" : `${n} tool calls`),
+    toolGroupFailed: (n) => (n === 1 ? "1 failed" : `${n} failed`),
     toolReadOnly: "Read-only",
     toolDestructive: "Can modify files or run commands",
     toolEvidence: "Output counts as evidence",
@@ -614,6 +620,10 @@ export const dictionaries = {
     copied: "已复制",
     copyFailed: "复制失败",
     details: "详情",
+    /* 一段连续的工具调用折成一行：跑了几次、失败了几次。中文没有复数变化，
+       但计数函数仍放在两本字典里，英文那边才需要区分单复数。 */
+    toolGroupCount: (n) => `${n} 个工具调用`,
+    toolGroupFailed: (n) => `${n} 个失败`,
     toolReadOnly: "只读",
     toolDestructive: "会改动文件或执行命令",
     toolEvidence: "输出可作为证据",
