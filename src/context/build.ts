@@ -56,10 +56,16 @@ function projectAssistant(
       const args = raw.arguments;
       let serialized: string;
       if (raw.invalidJson === true && isInvalidJsonMarker(args)) {
+        // 坏参数的 raw 原文**不能**原样回填进 `arguments`：网关（实测 DeepSeek
+        // 兼容网关）会按协议层校验 `function.arguments` 是不是合法 JSON 对象，
+        // 不是就直接 400（code 11133），且与 reasoning_effort 无关——于是这一轮
+        // 之后**每一条**消息都失败，整个会话卡死。把坏参数包进一个合法对象：
+        // 模型仍看得到截断后的原文，协议层也拿得到一个可解析的 JSON。
         // 双层防御:query 落日志前已限长;投影层再兜底旧日志或外部构造事件(D-028)。
-        serialized = args.raw.length > MAX_INVALID_JSON_RAW_CHARS
+        const rawText = args.raw.length > MAX_INVALID_JSON_RAW_CHARS
           ? `${args.raw.slice(0, MAX_INVALID_JSON_RAW_CHARS)}[truncated]`
           : args.raw;
+        serialized = JSON.stringify({ invalid_json: true, raw: rawText });
       } else if (isRecord(args)) {
         serialized = JSON.stringify(args);
       } else {

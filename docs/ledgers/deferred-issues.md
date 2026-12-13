@@ -2545,8 +2545,22 @@
 - **验证**: 守卫开关对照探针——无守卫 `{ok:false, "Invalid seq", status:"closed"}`；有守卫 `{ok:true, seqs:[0,1]}`。测试侧 `tests/desktop/subagent-result.test.js` 钉住「守卫必须在第一个 `await` 之前」「取队列必须在拿到 handle 之后」「只有一个 `setInterval`、没有两个旧函数名」。
 - **状态**: **已解决**（`b3f110c`）。残余：宿主泵的**运行时**行为仍无常驻测试——宿主模块一加载就起 NDJSON 循环，仓库无 jsdom，只能静态断言 + 一次性 `dist/` 探针（探针未入库）。
 
-## 变更记录
+### D-231 · `invalid_json` 标记的 raw 被原样回填进 `function.arguments`，网关按协议层校验后对所有请求回 400
 
+- **发现**: 2026-12-13，用户报 `request error: model=deepseek-v4.1-flash ... status=400 ... {"code":11133,...}`，最初误判为思考强度问题。
+- **现象**: 会话先正常运行（多轮工具调用），随后**每条**消息都 400 code 11133；换任何 `reasoning_effort` 都一样。
+- **根因（已用最小请求复现）**: 模型某次输出被 `max_tokens` 截断，tool_call 的 `arguments` 不是合法 JSON。`buildMessages` 对 `invalidJson` 标记把 **raw 原文**原样回填进 `function.arguments`（`src/context/build.ts` 旧 58–62 行）。本机网关（`wb-proxy/1.10.0`）在**协议层**校验 `function.arguments` 必须是可解析的 JSON 对象，不是就回 400 code 11133——与模型、`reasoning_effort`、`system` 消息都无关。转述为请求形状：
+  ```
+  消息含 assistant.tool_calls[].function.arguments = "{bad"   →  400 / 11133
+  （无 system 时网关另走一条不作参数校验的路径，故早先盲试没撞上）
+  ```
+  复现：`system` + `assistant(tool_calls.arguments="{bad")` + 对应 `tool` 消息，3/3 稳定 400；把 `arguments` 换成 `{}` 同请求 10/10 200（成对交替测试）。
+- **影响**: 一次截断把整份会话**永久**变成不可继续——投影每次都复现同一坏参数，重启、换档位、换 `/models` 缓存都无效。属于「一个输入毒化全部后续请求」。
+- **修复**: `buildMessages` 把坏参数包成合法对象 `{"invalid_json":true,"raw":"<截断后原文>"}` 再上线；原文仍对模型可见，协议层也拿得到可解析 JSON。`MAX_INVALID_JSON_RAW_CHARS` 截断（D-028）保留在 raw 字段内。
+- **测试**: `tests/build.test.ts` 三条——①标记回填的是合法 JSON 对象且含原文；②超长 raw 截断后整串仍可 `JSON.parse`；③整段会话回放时**每个** `tool_calls[].arguments` 都能解析为对象。
+- **状态**: **已解决**（2026-12-13）。残余：`src/model/count.ts` 的启发式计数把 `arguments` 当作纯文本估计，不受影响。
+
+## 变更记录
 | 日期 | 变更 |
 |---|---|
 | 2026-11-07 | **批次 6（安全与资源回收）六项结案**（分支 `feat/batch6-safety`）。①D-225 **已解决**：`reapProcessTree` 在收父进程前起 `taskkill /T /F`，只等 spawn 不等 exit；未能确认时发 `dispose_incomplete`（同时补进了 `MCP_STATUS_PAYLOAD_KINDS` 白名单——**最初漏了，上报是假绿地**）。**修正原文因果**：原文「先关 client 再 taskkill → 孙进程存活」归因于顺序，实测真正的变量是后代是否 `detached`（非 detached 0/4 存活，detached 4/4 存活）；且本机 taskkill 要 ~1 s 才开始枚举，而 server 收 stdin EOF 后 0–109 ms 就退出，对 detached 后代结构性必输。台账原文不改，注记说明。附带终止时延优化（`5d42e38`）：再立刻 `process.kill(SIGKILL)` 收父进程，890–1160 ms → 0–3 ms。②D-116 **已解决**：`BatchOptions.permission` 与 `LoopCtx.permissionGate` 改为与 `unsafeSkipPermission: true` 互斥的联合，入口有 `assertPermissionLayerChoice` 运行时守卫。③D-113 / D-147 **已解决**：`summarizeParams` 按键名三档脱敏，值为 `[redacted:<类型>[:<规模>]]`；`paramsDigest` 与 `paramsKeys` 不变。④新增 **D-227**（会话 Markdown 导出绕过脱敏）与 **D-228**（敏感词表不可扩展）。⑤另有 OPT-13（长任务超时出口：硬顶 120s → 600s，`ToolDef.callTimeoutMs` 让工具抬高地板；**注意挡路的是两道 120s，管线层先触发**）、OPT-34（并发只读超时披露 `mayStillBeRunning`，不是屏障——并发分支没有后续调用可跳）、OPT-40（外链白名单与导航守卫）随本批落地，状态见 `optimization-and-new-features.md` §12。⑥留痕：`dev-notes/批次6-安全与资源回收.md`（含「我的探针错了」的完整复盘）。 |

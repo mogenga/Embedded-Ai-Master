@@ -94,7 +94,7 @@ describe("buildMessages 投影重组", () => {
     expect(messages[3].tool_calls).toStrictEqual([]);
   });
 
-  it("invalid_json 标记的 toolCalls 回填原 raw 字符串", () => {
+  it("invalid_json 标记的 toolCalls 回填的是一个合法 JSON 对象，raw 原文在字段里", () => {
     const messages = buildMessages([
       mk(0, "assistant", {
         content: "",
@@ -103,7 +103,11 @@ describe("buildMessages 投影重组", () => {
       mk(1, "tool_result", { id: "c1", ok: false, text: "bad" }, 0),
     ]);
 
-    expect(messages[0].tool_calls?.[0].function.arguments).toBe("{bad");
+    // 原文原样回填会让网关 400（code 11133，每条消息都失败）：`arguments`
+    // 必须是合法 JSON，模型仍要能看到坏参数的内容。
+    const serialized = messages[0].tool_calls?.[0].function.arguments ?? "";
+    expect(() => JSON.parse(serialized)).not.toThrow();
+    expect(JSON.parse(serialized)).toEqual({ invalid_json: true, raw: "{bad" });
   });
 
   it("invalid_json raw 超长时截断并标记（D-028）", () => {
@@ -118,7 +122,9 @@ describe("buildMessages 投影重组", () => {
 
     const serialized = messages[0].tool_calls?.[0].function.arguments ?? "";
     expect(serialized.length).toBeLessThan(raw.length);
-    expect(serialized.endsWith("[truncated]")).toBe(true);
+    // 截断后缀仍然可读，且整串仍是合法 JSON——两者缺一都会让下一轮请求被拒。
+    expect(serialized).toContain("[truncated]");
+    expect(() => JSON.parse(serialized)).not.toThrow();
   });
 
   it("未标记 invalidJson 的同形 arguments 按普通对象序列化(D-038)", () => {
@@ -133,6 +139,47 @@ describe("buildMessages 投影重组", () => {
     expect(messages[0].tool_calls?.[0].function.arguments).toBe(
       '{"error":"invalid_json","raw":"{bad"}',
     );
+  });
+
+  it("整段会话回放时，每个 tool_call 的 arguments 都是合法 JSON（网关按协议层校验）", () => {
+    // 真实事故（2026-12-13）：模型输出被 max_tokens 截断，tool_call 的 arguments
+    // 不是合法 JSON；投影把它原样送回，网关对**任何** reasoning_effort 都回
+    // 400 code 11133，该会话此后每条消息都失败。这里钉住投影的出口形状：
+    // 只要消息里出现 tool_calls，`arguments` 就必须能被 JSON.parse 成对象。
+    const events: SessionEvent[] = [
+      mk(0, "system", { content: "SYS" }),
+      mk(1, "user", { content: "go" }),
+      mk(2, "assistant", {
+        content: "",
+        toolCalls: [
+          { id: "c1", name: "shell", arguments: { command: "ls" } },
+          {
+            id: "c2",
+            name: "shell",
+            arguments: { error: "invalid_json", raw: '{"command": "cd /d \\"E:/x' },
+            invalidJson: true,
+          },
+        ],
+      }),
+      mk(3, "tool_result", { id: "c1", ok: true, text: "ok" }, 2),
+      mk(4, "tool_result", { id: "c2", ok: false, text: "bad" }, 2),
+      mk(5, "user", { content: "?" }),
+    ];
+
+    const messages = buildMessages(events);
+    const calls = messages.flatMap((message) => message.tool_calls ?? []);
+    expect(calls.length).toBe(2);
+    for (const call of calls) {
+      const parsed: unknown = JSON.parse(call.function.arguments);
+      expect(parsed).not.toBeNull();
+      expect(typeof parsed).toBe("object");
+      expect(Array.isArray(parsed)).toBe(false);
+    }
+    // 原文仍然可读，模型不至于丢掉「刚才那次调用参数是坏的」这条事实。
+    expect(JSON.parse(calls[1]?.function.arguments ?? "{}")).toMatchObject({
+      invalid_json: true,
+      raw: '{"command": "cd /d \\"E:/x',
+    });
   });
 
   it("usage/checkpoint/status/interrupted/compaction/todos 事件被丢弃", () => {

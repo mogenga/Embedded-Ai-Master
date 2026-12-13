@@ -300,7 +300,11 @@ describe("desktop host 的推理强度", () => {
     // leave the operator guessing whether a different name would work.
     expect(warn.text).toContain("gw/flash");
     expect(warn.text).toContain("auto");
-    expect(states(events)).toHaveLength(1);
+    // 拒绝的判据是「没有一条 state 声称档位被改」，而不是「state 恰好 1 条」：
+    // `init` 在模型目录抓取完成后会补发一条 state（host.js 的 refreshCatalog
+    // 链），它与被拒的 setEffort 谁先到没有保证（2026-12-13，与 host.test.js
+    // 同一类问题）。
+    for (const state of states(events)) expect(state.effort).toBe("auto");
 
     // Nothing was written: a refused choice must not create a run.json that
     // records a decision the operator never successfully made.
@@ -388,7 +392,8 @@ describe("desktop host 的推理强度", () => {
     // run.json value would read the message as "your saved choice is invalid".
     expect(warn.text).toContain("minimal");
     expect(warn.text).toContain("galaxy");
-    expect(states(events)).toHaveLength(1);
+    // 同上：按内容断言，不数条数。
+    for (const state of states(events)) expect(state.effort).toBe("auto");
   }, HOST_TIMEOUT_MS);
 
   it("选中的等级真的上线；未选时请求体里没有这个字段", async () => {
