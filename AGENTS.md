@@ -1,6 +1,6 @@
 # AGENTS.md — Embedded-Ai-Master
 
-面向嵌入式调试场景的 agent 工具。当前已发布 **v0.3.4**（2026-12-13）：P0 内核（`src/`）、桌面前端（`desktop/`）与领域层 MCP server（`mcp-servers/`：probe / serial / keil / kb / embedded / datasheet）均已实现，测试在 `tests/`（`tests/desktop` 为协议层与宿主，`mcp-servers/*/tests` 为领域层）。按 `docs/BRD.md` 的里程碑口径，M2（领域层建设 + 扩展与安全）的主体已落地，**当前推进的是 M3**（交互与自动化：观测、todo 外化、BR-6 设备面板、BR-7 夜批管线，见「M3 剩余范围」）；阶段判断以用户确认为准，不要自行宣布进入下一阶段。构建与脚本配置见 `package.json` / `tsconfig*.json` / `vitest.config.ts`；剩余修复与外部验证项见 `docs/ledgers/deferred-issues.md`。技术栈与命令以 `package.json` 与 `README.md` 为准，不要臆造。
+面向嵌入式调试场景的 agent 工具。当前已发布 **v0.3.5**（2026-12-15）：P0 内核（`src/`）、桌面前端（`desktop/`）与领域层 MCP server（`mcp-servers/`：probe / serial / keil / kb / embedded / datasheet）均已实现，测试在 `tests/`（`tests/desktop` 为协议层与宿主，`mcp-servers/*/tests` 为领域层）。按 `docs/BRD.md` 的里程碑口径，M2（领域层建设 + 扩展与安全）的主体已落地，**当前推进的是 M3**（交互与自动化：观测、todo 外化、BR-6 设备面板、BR-7 夜批管线，见「M3 剩余范围」）；阶段判断以用户确认为准，不要自行宣布进入下一阶段。构建与脚本配置见 `package.json` / `tsconfig*.json` / `vitest.config.ts`；剩余修复与外部验证项见 `docs/ledgers/deferred-issues.md`。技术栈与命令以 `package.json` 与 `README.md` 为准，不要臆造。
 
 ## 事实源（先读这些，别猜）
 
@@ -29,7 +29,7 @@
 
 ## 常用命令（以 `package.json` 与 `README.md` 为准）
 
-- 测试：`npm test`（vitest run，不触网，约 **4711 例** / 60–130 s）、`npm run coverage`（`lines ≥ 85%`，当前实测 90.21%）、`npm run test:desktop`（协议层与宿主）、`npm run test:mcp`（领域层）。
+- 测试：`npm test`（vitest run，不触网，约 **4747 例** / 60–130 s）、`npm run coverage`（`lines ≥ 85%`，当前实测 90.21%）、`npm run test:desktop`（协议层与宿主）、`npm run test:mcp`（领域层）。
 - **覆盖率口径**：`src/**` + `mcp-servers/{kb,datasheet,probe}/**`，排除 `**/tests/**`。`keil` / `serial` / `embedded` **刻意不纳入**——剩余路径必须连真实 uVision（UVSOCK 4823）或真实 COM 口，纳入只能靠豁免或造假。**不纳入 ≠ 已验证**：这两块仍由 D-157 的真机验证跟踪。理由与实测数字见 `vitest.config.ts` 的 `coverage` 注释。
 - 静态检查：`npm run typecheck`；`npm run check:js`（`desktop/` 与 `scripts/` 的 JS 语法，补 `tsc` 的盲区）；`npm run check:docs`（markdown 本地链接与 `<img src>`，移动/改名文档后必跑）；`npm run check:ledgers`（台账内部自洽）。**`npm run lint` 等同 `tsc --noEmit`**（D-006），不是独立检查。
 - **完整验证：`npm run verify`** —— typecheck + check:js + check:docs + check:ledgers + test 一次跑完。交付前用它，而不是只跑 `npm test`。

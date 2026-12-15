@@ -5,7 +5,7 @@
 相关文档：
 
 - `docs/operations/code-signing.md` —— Windows 代码签名（证书从哪来、怎么配、怎么验）。
-- `docs/ledgers/deferred-issues.md` **D-212** —— 发布链路已跑通（`v0.1.0`–`v0.3.4` 十三个 release）；应用内自动更新**已接入且跑通过一次真实更新**（2026-11-09，见 §12），残余边界见 §12.6。
+- `docs/ledgers/deferred-issues.md` **D-212** —— 发布链路已跑通（`v0.1.0`–`v0.3.5` 十四个 release）；应用内自动更新**已接入且跑通过一次真实更新**（2026-11-09，见 §12），残余边界见 §12.6。
 - `docs/ledgers/deferred-issues.md` **D-217** —— 未签名构建下，下载到的更新包不做签名校验。
 - `docs/ledgers/deferred-issues.md` **D-211** —— 签名配置就位但从未验证过真实签名。
 - `docs/ledgers/deferred-issues.md` **D-209** —— 根与 `desktop/` 的 Electron 版本不一致。
@@ -22,7 +22,7 @@
 | 项 | 状态 | 依据 |
 |---|---|---|
 | 仓库 | `mogenga/Embedded-Ai-Master`，**public** | GitHub API 实测 `private: false`、`visibility: public` |
-| Releases | **`v0.3.4` 为最新**（`v0.1.0`–`v0.3.4` 十三个 release，各含安装包 / `.blockmap` / `latest.yml` 三个资产；`v0.3.4` 的安装包 118,502,127 字节） | `gh release view v0.3.4 --json assets` 实测（2026-12-13）：三个资产均为 `uploaded`；本地重算的 exe sha512 与远端 `latest.yml` 逐字一致（`mKCv4zZ0…Ha4ppg==`） |
+| Releases | **`v0.3.4` 为最新**（`v0.1.0`–`v0.3.5` 十四个 release，各含安装包 / `.blockmap` / `latest.yml` 三个资产；`v0.3.4` 的安装包 118,502,127 字节） | `gh release view v0.3.4 --json assets` 实测（2026-12-13）：三个资产均为 `uploaded`；本地重算的 exe sha512 与远端 `latest.yml` 逐字一致（`mKCv4zZ0…Ha4ppg==`） |
 | 干净机器安装 | **已通过到 v0.3.2**：v0.1.5（2026-11-03）、v0.3.0（2026-11-09）、v0.3.1、v0.3.2（2026-11-10）。**v0.3.3 / v0.3.4 未验证**；v0.2.0 未单独验证 | 用户确认；D-208 关闭（仅覆盖到 v0.3.2） |
 | `desktop/package.json` 的 `build.publish` | 已配置 GitHub provider | `npx electron-builder --win --x64 --dir` 退出 0，schema 接受 |
 | `gh` CLI | **已安装且已登录**，但**不在 `PATH` 里** | 版本 2.103.2，路径 `C:\Program Files\GitHub CLI\gh.exe`；`gh auth status` 退出 0，账号 `mogenga` |
@@ -569,7 +569,7 @@ main.js ──createUpdater()──> updater.js ──> electron-updater
 
 ## 13. 相关条目
 
-- **D-212** —— 发布链路已跑通（`v0.1.0`–`v0.3.4` 十三个 release）；应用内自动更新已接入（**2026-10-25 已解决**），**一次真实的更新已于 2026-11-09 跑通**，残余见 §12.6。
+- **D-212** —— 发布链路已跑通（`v0.1.0`–`v0.3.5` 十四个 release）；应用内自动更新已接入（**2026-10-25 已解决**），**一次真实的更新已于 2026-11-09 跑通**，残余见 §12.6。
 - **D-217** —— 未签名构建下 `publisherName == null` 时下载包不做签名校验。
 - **D-211** —— 签名配置就位但从未验证过真实签名。
 - **D-208** —— 真实安装包从未产出（**2026-11-03 已解决**：v0.1.5 安装包在干净机器上安装验证通过）。
